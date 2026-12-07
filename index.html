@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rapor Digital Perkembangan Anak - Semester 1</title>
+  <title>Rapor Digital Perkembangan Anak - Semester 1 | SCD</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -14,6 +14,8 @@
       getDocs,
       deleteDoc,
       doc,
+      setDoc,
+      getDoc,
       query,
       where,
       orderBy
@@ -32,6 +34,7 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const raporCollection = collection(db, "rapor_semester_1");
+    const profileCollection = collection(db, "student_profiles");
 
     const ACCOUNTS = [
       { username: "guru123", password: "scd123", role: "teacher", name: "Guru SCD", studentId: null },
@@ -43,6 +46,7 @@
 
     let currentUser = null;
     let selectedFileData = null;
+    let selectedPhotoData = null;
 
     window.addEventListener("DOMContentLoaded", () => {
       const loginForm = document.getElementById("login-form");
@@ -51,11 +55,20 @@
       const fileInput = document.getElementById("rapor-file");
       const studentSelect = document.getElementById("student-select");
 
+      const photoForm = document.getElementById("photo-form");
+      const photoStudentSelect = document.getElementById("photo-student-select");
+      const photoInput = document.getElementById("student-photo-input");
+
       STUDENTS.forEach((student) => {
-        const opt = document.createElement("option");
-        opt.value = student;
-        opt.textContent = student;
-        studentSelect.appendChild(opt);
+        const opt1 = document.createElement("option");
+        opt1.value = student;
+        opt1.textContent = student;
+        studentSelect.appendChild(opt1);
+
+        const opt2 = document.createElement("option");
+        opt2.value = student;
+        opt2.textContent = student;
+        photoStudentSelect.appendChild(opt2);
       });
 
       loginForm.addEventListener("submit", handleLogin);
@@ -63,12 +76,14 @@
       uploadForm.addEventListener("submit", handleUploadRapor);
       fileInput.addEventListener("change", handleFileSelect);
 
-      document.querySelectorAll("[data-demo-login]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          document.getElementById("username").value = btn.dataset.user;
-          document.getElementById("password").value = btn.dataset.pass;
-          showLoginError("");
-        });
+      photoForm.addEventListener("submit", handleUploadPhoto);
+      photoInput.addEventListener("change", handlePhotoSelect);
+      photoStudentSelect.addEventListener("change", () => {
+        if (photoStudentSelect.value) {
+          loadTeacherPhotoPreview(photoStudentSelect.value);
+        } else {
+          document.getElementById("teacher-photo-preview-box").classList.add("hidden");
+        }
       });
 
       document.getElementById("close-modal-btn").addEventListener("click", closePreviewModal);
@@ -90,11 +105,11 @@
 
     function showAppAlert(msg, type = "info") {
       const alertEl = document.getElementById("app-alert");
-      alertEl.classList.remove("hidden", "bg-emerald-50", "text-emerald-800", "border-emerald-200", "bg-red-50", "text-red-800", "border-red-200");
+      alertEl.classList.remove("hidden", "bg-teal-50", "text-teal-800", "border-teal-200", "bg-red-50", "text-red-800", "border-red-200");
       if (type === "error") {
         alertEl.classList.add("bg-red-50", "text-red-800", "border", "border-red-200");
       } else {
-        alertEl.classList.add("bg-emerald-50", "text-emerald-800", "border", "border-emerald-200");
+        alertEl.classList.add("bg-teal-50", "text-teal-800", "border", "border-teal-200");
       }
       alertEl.textContent = msg;
       setTimeout(() => {
@@ -132,16 +147,23 @@
         document.getElementById("teacher-dashboard").classList.add("hidden");
         document.getElementById("student-dashboard").classList.remove("hidden");
         document.getElementById("student-header-name").textContent = matched.studentId;
-        await loadStudentRaporList(matched.studentId);
+        await Promise.all([
+          loadStudentPhoto(matched.studentId),
+          loadStudentRaporList(matched.studentId)
+        ]);
       }
     }
 
     function handleLogout() {
       currentUser = null;
       selectedFileData = null;
+      selectedPhotoData = null;
       document.getElementById("login-form").reset();
       document.getElementById("upload-form").reset();
+      document.getElementById("photo-form").reset();
       document.getElementById("file-info").textContent = "Belum ada file dipilih (PDF, JPG, PNG — maks. 750 KB)";
+      document.getElementById("photo-info").textContent = "Format JPG/PNG — maks. 500 KB";
+      document.getElementById("teacher-photo-preview-box").classList.add("hidden");
       document.getElementById("dashboard-view").classList.add("hidden");
       document.getElementById("login-view").classList.remove("hidden");
       showLoginError("");
@@ -166,7 +188,7 @@
 
       const maxSizeBytes = 750 * 1024;
       if (file.size > maxSizeBytes) {
-        infoEl.textContent = `Ukuran file (${(file.size / 1024).toFixed(0)} KB) melebihi batas 750 KB untuk Firestore.`;
+        infoEl.textContent = `Ukuran file (${(file.size / 1024).toFixed(0)} KB) melebihi batas 750 KB.`;
         e.target.value = "";
         return;
       }
@@ -184,16 +206,125 @@
       reader.readAsDataURL(file);
     }
 
+    function handlePhotoSelect(e) {
+      const file = e.target.files[0];
+      const infoEl = document.getElementById("photo-info");
+      selectedPhotoData = null;
+
+      if (!file) {
+        infoEl.textContent = "Format JPG/PNG — maks. 500 KB";
+        return;
+      }
+
+      const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+      if (!allowedTypes.includes(file.type)) {
+        infoEl.textContent = "Format foto harus JPG atau PNG.";
+        e.target.value = "";
+        return;
+      }
+
+      const maxSizeBytes = 500 * 1024;
+      if (file.size > maxSizeBytes) {
+        infoEl.textContent = `Ukuran foto (${(file.size / 1024).toFixed(0)} KB) melebihi batas 500 KB.`;
+        e.target.value = "";
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        selectedPhotoData = reader.result;
+        infoEl.textContent = `Foto siap: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+        document.getElementById("teacher-photo-preview").src = reader.result;
+        document.getElementById("teacher-photo-preview-box").classList.remove("hidden");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function loadTeacherPhotoPreview(studentId) {
+      const box = document.getElementById("teacher-photo-preview-box");
+      const img = document.getElementById("teacher-photo-preview");
+      try {
+        const snap = await getDoc(doc(profileCollection, studentId));
+        if (snap.exists() && snap.data().photoUrl) {
+          img.src = snap.data().photoUrl;
+          box.classList.remove("hidden");
+        } else {
+          box.classList.add("hidden");
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function handleUploadPhoto(e) {
+      e.preventDefault();
+      if (!currentUser || currentUser.role !== "teacher") return;
+
+      const studentName = document.getElementById("photo-student-select").value;
+      const btn = document.getElementById("photo-submit-btn");
+
+      if (!studentName) {
+        showAppAlert("Pilih nama anak terlebih dahulu.", "error");
+        return;
+      }
+      if (!selectedPhotoData) {
+        showAppAlert("Pilih file foto anak terlebih dahulu.", "error");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Menyimpan...";
+
+      try {
+        await setDoc(doc(profileCollection, studentName), {
+          studentId: studentName,
+          photoUrl: selectedPhotoData,
+          updatedAt: new Date().toISOString()
+        });
+        showAppAlert(`Foto profil ${studentName} berhasil diperbarui.`, "success");
+        selectedPhotoData = null;
+        document.getElementById("student-photo-input").value = "";
+        document.getElementById("photo-info").textContent = "Format JPG/PNG — maks. 500 KB";
+      } catch (err) {
+        console.error(err);
+        showAppAlert("Gagal menyimpan foto anak.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Simpan Foto Anak";
+      }
+    }
+
+    async function loadStudentPhoto(studentId) {
+      const img = document.getElementById("student-profile-photo");
+      const fallback = document.getElementById("student-profile-fallback");
+      fallback.textContent = studentId.charAt(0).toUpperCase();
+
+      try {
+        const snap = await getDoc(doc(profileCollection, studentId));
+        if (snap.exists() && snap.data().photoUrl) {
+          img.src = snap.data().photoUrl;
+          img.classList.remove("hidden");
+          fallback.classList.add("hidden");
+        } else {
+          img.classList.add("hidden");
+          fallback.classList.remove("hidden");
+        }
+      } catch (err) {
+        console.error(err);
+        img.classList.add("hidden");
+        fallback.classList.remove("hidden");
+      }
+    }
+
     async function handleUploadRapor(e) {
       e.preventDefault();
       if (!currentUser || currentUser.role !== "teacher") return;
 
       const studentName = document.getElementById("student-select").value;
-      const notes = document.getElementById("notes-input").value.trim();
       const submitBtn = document.getElementById("upload-submit-btn");
 
       if (!studentName) {
-        showAppAlert("Silakan pilih nama anak terlebih dahulu sebelum mengunggah rapor.", "error");
+        showAppAlert("Silakan pilih nama anak terlebih dahulu.", "error");
         return;
       }
 
@@ -210,7 +341,6 @@
           studentId: studentName,
           studentName: studentName,
           semester: "Semester 1",
-          notes: notes || "Catatan perkembangan Semester 1.",
           fileName: selectedFileData.fileName,
           fileType: selectedFileData.fileType,
           fileSize: selectedFileData.fileSize,
@@ -226,7 +356,7 @@
         await loadTeacherRaporList();
       } catch (err) {
         console.error(err);
-        showAppAlert("Gagal mengunggah rapor ke Firestore. Periksa konfigurasi/rules Firebase.", "error");
+        showAppAlert("Gagal mengunggah rapor ke Firestore.", "error");
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "Unggah Rapor";
@@ -242,7 +372,7 @@
         const snap = await getDocs(q);
 
         if (snap.empty) {
-          container.innerHTML = `<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada rapor yang diunggah ke database.</div>`;
+          container.innerHTML = `<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Belum ada rapor yang diunggah ke database.</div>`;
           return;
         }
 
@@ -251,14 +381,11 @@
           items.push({ id: docSnap.id, ...docSnap.data() });
         });
 
-        container.innerHTML = items
-          .map((item) => renderRaporCard(item, true))
-          .join("");
-
+        container.innerHTML = items.map((item) => renderRaporCard(item, true)).join("");
         attachCardEvents(items);
       } catch (err) {
         console.error(err);
-        container.innerHTML = `<div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Gagal memuat daftar rapor. Pastikan Firestore Database sudah aktif.</div>`;
+        container.innerHTML = `<div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Gagal memuat daftar rapor.</div>`;
       }
     }
 
@@ -284,16 +411,13 @@
           container.innerHTML = `
             <div class="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
               <p class="text-base font-semibold text-slate-800">Rapor Semester 1 belum diunggah oleh guru.</p>
-              <p class="mt-1 text-sm text-slate-500">Data yang tampil khusus untuk akun <span class="font-medium text-slate-700">${escapeHtml(studentId)}</span>.</p>
+              <p class="mt-1 text-sm text-slate-500">Data yang tampil khusus untuk akun <span class="font-medium text-teal-700">${escapeHtml(studentId)}</span>.</p>
             </div>
           `;
           return;
         }
 
-        container.innerHTML = items
-          .map((item) => renderRaporCard(item, false))
-          .join("");
-
+        container.innerHTML = items.map((item) => renderRaporCard(item, false)).join("");
         attachCardEvents(items);
       } catch (err) {
         console.error(err);
@@ -310,14 +434,14 @@
         : "-";
 
       return `
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-200">
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-300">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                <span class="inline-flex items-center rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-700 border border-teal-100">
                   ${escapeHtml(item.studentName || item.studentId)}
                 </span>
-                <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 border border-amber-100">
                   ${escapeHtml(item.semester || "Semester 1")}
                 </span>
               </div>
@@ -325,21 +449,18 @@
               <p class="mt-1 text-xs text-slate-500">Diunggah: ${escapeHtml(formattedDate)}</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <button type="button" data-preview-id="${item.id}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+              <button type="button" data-preview-id="${item.id}" class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                 Lihat
               </button>
-              <a href="${item.fileDataUrl}" download="${escapeAttr(item.fileName || "rapor")}" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">
+              <a href="${item.fileDataUrl}" download="${escapeAttr(item.fileName || "rapor")}" class="rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 shadow-sm">
                 Unduh
               </a>
               ${
                 isTeacher
-                  ? `<button type="button" data-delete-id="${item.id}" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100">Hapus</button>`
+                  ? `<button type="button" data-delete-id="${item.id}" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">Hapus</button>`
                   : ""
               }
             </div>
-          </div>
-          <div class="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
-            <span class="font-medium text-slate-800">Catatan Perkembangan:</span> ${escapeHtml(item.notes || "-")}
           </div>
         </div>
       `;
@@ -413,41 +534,50 @@
     }
   </script>
 </head>
-<body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
-  <div id="login-view" class="flex min-h-screen items-center justify-center p-4">
-    <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-      <div class="mb-6 text-center">
-        <span class="inline-block rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+  <!-- Garis Aksen Warna Logo SCD di Paling Atas -->
+  <div class="h-1.5 w-full bg-gradient-to-r from-purple-600 via-teal-500 via-amber-400 to-red-500"></div>
+
+  <div id="login-view" class="flex min-h-[calc(100vh-6px)] items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-7 shadow-lg shadow-slate-200/50 sm:p-9">
+      <div class="mb-7 text-center">
+        <img
+          src="./logo-scd.png"
+          alt="Logo SCD - Smart Character Development"
+          onerror="this.style.display='none'"
+          class="mx-auto mb-4 h-16 w-auto object-contain"
+        />
+        <span class="inline-block rounded-full bg-teal-50 px-3.5 py-1 text-xs font-semibold text-teal-700 border border-teal-100">
           Semester 1
         </span>
-        <h1 class="mt-3 text-xl font-bold text-slate-900 sm:text-2xl">
+        <h1 class="mt-3 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
           Rapor Digital Perkembangan Anak
         </h1>
-        <p class="mt-1 text-sm text-slate-500">
-          Masuk menggunakan akun Guru atau Orang Tua / Murid
+        <p class="mt-1.5 text-sm text-slate-500">
+          Smart Character Development (SCD)
         </p>
       </div>
 
       <form id="login-form" class="space-y-4">
         <div>
-          <label for="username" class="block text-sm font-medium text-slate-700">Username</label>
+          <label for="username" class="block text-sm font-semibold text-slate-700">Username</label>
           <input
             id="username"
             type="text"
             required
             placeholder="Masukkan username"
-            class="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+            class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
           />
         </div>
 
         <div>
-          <label for="password" class="block text-sm font-medium text-slate-700">Password</label>
+          <label for="password" class="block text-sm font-semibold text-slate-700">Password</label>
           <input
             id="password"
             type="password"
             required
             placeholder="Masukkan password"
-            class="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+            class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
           />
         </div>
 
@@ -455,65 +585,35 @@
 
         <button
           type="submit"
-          class="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+          class="mt-2 w-full rounded-xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 active:scale-[0.99]"
         >
           Masuk
         </button>
       </form>
-
-      <div class="mt-6 border-t border-slate-100 pt-5">
-        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Akun Contoh</p>
-        <div class="mt-3 space-y-2 text-xs">
-          <button
-            type="button"
-            data-demo-login
-            data-user="guru123"
-            data-pass="scd123"
-            class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left hover:bg-slate-100"
-          >
-            <span class="font-medium text-slate-800">Guru: <span class="font-mono">guru123</span></span>
-            <span class="font-mono text-slate-500">scd123</span>
-          </button>
-
-          <button
-            type="button"
-            data-demo-login
-            data-user="Celo"
-            data-pass="09122012"
-            class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left hover:bg-slate-100"
-          >
-            <span class="font-medium text-slate-800">Murid 1 (Celo): <span class="font-mono">Celo</span></span>
-            <span class="font-mono text-slate-500">09122012</span>
-          </button>
-
-          <button
-            type="button"
-            data-demo-login
-            data-user="abrar"
-            data-pass="12082011"
-            class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left hover:bg-slate-100"
-          >
-            <span class="font-medium text-slate-800">Murid 2 (abrar): <span class="font-mono">abrar</span></span>
-            <span class="font-mono text-slate-500">12082011</span>
-          </button>
-        </div>
-      </div>
     </div>
   </div>
 
-  <div id="dashboard-view" class="hidden min-h-screen">
-    <header class="border-b border-slate-200 bg-white">
-      <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <div>
-          <h1 class="text-base font-bold text-slate-900 sm:text-lg">
-            Rapor Digital Perkembangan Anak — Semester 1
-          </h1>
-          <p id="active-user-badge" class="text-xs font-medium text-indigo-600"></p>
+  <div id="dashboard-view" class="hidden min-h-[calc(100vh-6px)]">
+    <header class="border-b border-slate-200 bg-white/90 backdrop-blur">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+        <div class="flex items-center gap-3">
+          <img
+            src="./logo-scd.png"
+            alt="Logo SCD"
+            onerror="this.style.display='none'"
+            class="h-10 w-auto object-contain"
+          />
+          <div>
+            <h1 class="text-base font-bold text-slate-900 sm:text-lg">
+              Rapor Digital — Semester 1
+            </h1>
+            <p id="active-user-badge" class="text-xs font-semibold text-teal-600"></p>
+          </div>
         </div>
         <button
           id="logout-btn"
           type="button"
-          class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           Keluar
         </button>
@@ -524,62 +624,111 @@
       <div id="app-alert" class="hidden mb-5 rounded-xl px-4 py-3 text-sm font-medium"></div>
 
       <section id="teacher-dashboard" class="hidden space-y-6">
-        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 class="text-base font-bold text-slate-900">Unggah File Rapor Anak</h2>
-          <p class="mt-1 text-xs text-slate-500">
-            Pilih nama anak terlebih dahulu, lalu unggah file rapor dan catatan perkembangan Semester 1.
-          </p>
+        <div class="grid gap-6 md:grid-cols-2">
+          <!-- Card Unggah Rapor -->
+          <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-teal-500"></span>
+              <h2 class="text-base font-bold text-slate-900">Unggah File Rapor Anak</h2>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">
+              Pilih nama anak terlebih dahulu, lalu unggah file rapor Semester 1.
+            </p>
 
-          <form id="upload-form" class="mt-5 space-y-4">
-            <div>
-              <label for="student-select" class="block text-sm font-medium text-slate-700">
-                1. Pilih Nama Anak
-              </label>
-              <select
-                id="student-select"
-                required
-                class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+            <form id="upload-form" class="mt-5 space-y-4">
+              <div>
+                <label for="student-select" class="block text-sm font-semibold text-slate-700">
+                  1. Pilih Nama Anak
+                </label>
+                <select
+                  id="student-select"
+                  required
+                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
+                >
+                  <option value="">-- Pilih Nama Anak --</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="rapor-file" class="block text-sm font-semibold text-slate-700">
+                  2. Pilih File Rapor (PDF, JPG, PNG)
+                </label>
+                <input
+                  id="rapor-file"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp"
+                  required
+                  class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-teal-700"
+                />
+                <p id="file-info" class="mt-1.5 text-xs text-slate-500">
+                  Belum ada file dipilih (PDF, JPG, PNG — maks. 750 KB)
+                </p>
+              </div>
+
+              <button
+                id="upload-submit-btn"
+                type="submit"
+                class="w-full rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"
               >
-                <option value="">-- Pilih Nama Anak --</option>
-              </select>
-            </div>
+                Unggah Rapor
+              </button>
+            </form>
+          </div>
 
-            <div>
-              <label for="rapor-file" class="block text-sm font-medium text-slate-700">
-                2. Pilih File Rapor (PDF, JPG, PNG)
-              </label>
-              <input
-                id="rapor-file"
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.webp"
-                required
-                class="mt-1 block w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-indigo-700"
-              />
-              <p id="file-info" class="mt-1.5 text-xs text-slate-500">
-                Belum ada file dipilih (PDF, JPG, PNG — maks. 750 KB)
-              </p>
+          <!-- Card Foto Anak -->
+          <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>
+              <h2 class="text-base font-bold text-slate-900">Foto Profil Anak</h2>
             </div>
+            <p class="mt-1 text-xs text-slate-500">
+              Atur atau ubah foto anak yang akan tampil di halaman akun orang tua/murid.
+            </p>
 
-            <div>
-              <label for="notes-input" class="block text-sm font-medium text-slate-700">
-                3. Catatan Perkembangan Semester 1
-              </label>
-              <textarea
-                id="notes-input"
-                rows="3"
-                placeholder="Tuliskan ringkasan capaian atau catatan perkembangan anak..."
-                class="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
-              ></textarea>
-            </div>
+            <form id="photo-form" class="mt-5 space-y-4">
+              <div>
+                <label for="photo-student-select" class="block text-sm font-semibold text-slate-700">
+                  1. Pilih Nama Anak
+                </label>
+                <select
+                  id="photo-student-select"
+                  required
+                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                >
+                  <option value="">-- Pilih Nama Anak --</option>
+                </select>
+              </div>
 
-            <button
-              id="upload-submit-btn"
-              type="submit"
-              class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-            >
-              Unggah Rapor
-            </button>
-          </form>
+              <div id="teacher-photo-preview-box" class="hidden flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <img id="teacher-photo-preview" src="" alt="Preview Foto Anak" class="h-14 w-14 rounded-full object-cover border border-slate-300" />
+                <span class="text-xs font-medium text-slate-600">Pratinjau Foto Anak</span>
+              </div>
+
+              <div>
+                <label for="student-photo-input" class="block text-sm font-semibold text-slate-700">
+                  2. Pilih Foto Baru (JPG / PNG)
+                </label>
+                <input
+                  id="student-photo-input"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp"
+                  required
+                  class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-amber-500 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-amber-600"
+                />
+                <p id="photo-info" class="mt-1.5 text-xs text-slate-500">
+                  Format JPG/PNG — maks. 500 KB
+                </p>
+              </div>
+
+              <button
+                id="photo-submit-btn"
+                type="submit"
+                class="w-full rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-600"
+              >
+                Simpan Foto Anak
+              </button>
+            </form>
+          </div>
         </div>
 
         <div class="space-y-3">
@@ -588,17 +737,23 @@
         </div>
       </section>
 
-      <section id="student-dashboard" class="hidden space-y-4">
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-            Dashboard Orang Tua / Murid
-          </p>
-          <h2 class="mt-1 text-lg font-bold text-slate-900">
-            Data Perkembangan Semester 1 — <span id="student-header-name"></span>
-          </h2>
-          <p class="mt-1 text-xs text-slate-500">
-            Halaman ini hanya menampilkan data rapor milik anak yang sedang login.
-          </p>
+      <section id="student-dashboard" class="hidden space-y-5">
+        <div class="flex flex-col items-center gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row">
+          <div class="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-teal-500 bg-teal-50">
+            <img id="student-profile-photo" src="" alt="Foto Anak" class="hidden h-full w-full object-cover" />
+            <span id="student-profile-fallback" class="text-2xl font-bold text-teal-700"></span>
+          </div>
+          <div class="text-center sm:text-left">
+            <p class="text-xs font-semibold uppercase tracking-wider text-teal-600">
+              Dashboard Orang Tua / Murid
+            </p>
+            <h2 class="mt-1 text-xl font-bold text-slate-900">
+              <span id="student-header-name"></span>
+            </h2>
+            <p class="mt-1 text-xs text-slate-500">
+              Rapor Digital Perkembangan Anak — Semester 1
+            </p>
+          </div>
         </div>
 
         <div id="student-rapor-list" class="space-y-3"></div>
