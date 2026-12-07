@@ -38,11 +38,30 @@
 
     const ACCOUNTS = [
       { username: "guru123", password: "scd123", role: "teacher", name: "Guru SCD", studentId: null },
+      { username: "Abrar", password: "12082011", role: "student", name: "Abrar", studentId: "Abrar" },
       { username: "Celo", password: "09122012", role: "student", name: "Celo", studentId: "Celo" },
-      { username: "abrar", password: "12082011", role: "student", name: "abrar", studentId: "abrar" }
+      { username: "Izza", password: "11032019", role: "student", name: "Izza", studentId: "Izza" },
+      { username: "Fatih", password: "06062018", role: "student", name: "Fatih", studentId: "Fatih" },
+      { username: "Dafia", password: "13092021", role: "student", name: "Dafia", studentId: "Dafia" },
+      { username: "Taeyang", password: "14062020", role: "student", name: "Taeyang", studentId: "Taeyang" },
+      { username: "Umma", password: "16112018", role: "student", name: "Umma", studentId: "Umma" },
+      { username: "Shaffiya", password: "02012016", role: "student", name: "Shaffiya", studentId: "Shaffiya" },
+      { username: "Emilia", password: "28042020", role: "student", name: "Emilia", studentId: "Emilia" },
+      { username: "Enza", password: "25102017", role: "student", name: "Enza", studentId: "Enza" },
+      { username: "Kaimana", password: "14072014", role: "student", name: "Kaimana", studentId: "Kaimana" },
+      { username: "Maheswara", password: "30032012", role: "student", name: "Maheswara", studentId: "Maheswara" },
+      { username: "Nizam", password: "18052015", role: "student", name: "Nizam", studentId: "Nizam" },
+      { username: "Shakil", password: "05102013", role: "student", name: "Shakil", studentId: "Shakil" },
+      { username: "Danish", password: "21042011", role: "student", name: "Danish", studentId: "Danish" },
+      { username: "Alif", password: "03092000", role: "student", name: "Alif", studentId: "Alif" },
+      { username: "Ipang", password: "25011999", role: "student", name: "Ipang", studentId: "Ipang" },
+      { username: "Malika", password: "25062008", role: "student", name: "Malika", studentId: "Malika" },
+      { username: "Umar", password: "26072005", role: "student", name: "Umar", studentId: "Umar" },
+      { username: "Tian", password: "05102002", role: "student", name: "Tian", studentId: "Tian" },
+      { username: "Zalfa", password: "24082003", role: "student", name: "Zalfa", studentId: "Zalfa" }
     ];
 
-    const STUDENTS = ["Celo", "abrar"];
+    const STUDENTS = ACCOUNTS.filter((acc) => acc.role === "student").map((acc) => acc.studentId);
 
     let currentUser = null;
     let selectedFileData = null;
@@ -371,18 +390,73 @@
         const q = query(raporCollection, orderBy("createdAt", "desc"));
         const snap = await getDocs(q);
 
-        if (snap.empty) {
-          container.innerHTML = `<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Belum ada rapor yang diunggah ke database.</div>`;
-          return;
-        }
-
-        const items = [];
+        const allItems = [];
         snap.forEach((docSnap) => {
-          items.push({ id: docSnap.id, ...docSnap.data() });
+          allItems.push({ id: docSnap.id, ...docSnap.data() });
         });
 
-        container.innerHTML = items.map((item) => renderRaporCard(item, true)).join("");
-        attachCardEvents(items);
+        const grouped = new Map();
+        STUDENTS.forEach((name) => grouped.set(name, []));
+
+        allItems.forEach((item) => {
+          const key = item.studentId || item.studentName;
+          if (!grouped.has(key)) grouped.set(key, []);
+          grouped.get(key).push(item);
+        });
+
+        container.innerHTML = Array.from(grouped.entries())
+          .map(([studentName, items]) => {
+            const count = items.length;
+            const badgeClass = count > 0
+              ? "bg-teal-50 text-teal-700 border-teal-200"
+              : "bg-slate-100 text-slate-500 border-slate-200";
+            const contentHtml = count > 0
+              ? items.map((item) => renderRaporCard(item, true)).join("")
+              : `<p class="text-xs text-slate-500 py-2">Belum ada rapor yang diunggah untuk ${escapeHtml(studentName)}.</p>`;
+
+            return `
+              <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                <button
+                  type="button"
+                  data-toggle-student="${escapeAttr(studentName)}"
+                  class="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-slate-50"
+                >
+                  <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white">
+                      ${escapeHtml(studentName.charAt(0).toUpperCase())}
+                    </span>
+                    <span class="text-sm font-bold text-slate-900">${escapeHtml(studentName)}</span>
+                  </div>
+                  <div class="flex items-center gap-2.5">
+                    <span class="rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeClass}">
+                      ${count} Rapor
+                    </span>
+                    <svg class="h-4 w-4 text-slate-400 transition-transform duration-200" data-chevron="${escapeAttr(studentName)}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
+                </button>
+                <div data-student-panel="${escapeAttr(studentName)}" class="hidden border-t border-slate-100 bg-slate-50/70 p-4 space-y-3">
+                  ${contentHtml}
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        document.querySelectorAll("[data-toggle-student]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const name = btn.dataset.toggleStudent;
+            const panel = document.querySelector(`[data-student-panel="${CSS.escape(name)}"]`);
+            const chevron = document.querySelector(`[data-chevron="${CSS.escape(name)}"]`);
+            if (panel) {
+              panel.classList.toggle("hidden");
+              if (chevron) chevron.classList.toggle("rotate-180");
+            }
+          });
+        });
+
+        attachCardEvents(allItems);
       } catch (err) {
         console.error(err);
         container.innerHTML = `<div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Gagal memuat daftar rapor.</div>`;
@@ -434,7 +508,7 @@
         : "-";
 
       return `
-        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-300">
+        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-teal-300">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div class="flex flex-wrap items-center gap-2">
@@ -535,7 +609,6 @@
   </script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
-  <!-- Garis Aksen Warna Logo SCD di Paling Atas -->
   <div class="h-1.5 w-full bg-gradient-to-r from-purple-600 via-teal-500 via-amber-400 to-red-500"></div>
 
   <div id="login-view" class="flex min-h-[calc(100vh-6px)] items-center justify-center p-4">
@@ -625,7 +698,6 @@
 
       <section id="teacher-dashboard" class="hidden space-y-6">
         <div class="grid gap-6 md:grid-cols-2">
-          <!-- Card Unggah Rapor -->
           <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div class="flex items-center gap-2">
               <span class="h-2.5 w-2.5 rounded-full bg-teal-500"></span>
@@ -675,7 +747,6 @@
             </form>
           </div>
 
-          <!-- Card Foto Anak -->
           <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div class="flex items-center gap-2">
               <span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>
@@ -732,8 +803,8 @@
         </div>
 
         <div class="space-y-3">
-          <h3 class="text-base font-bold text-slate-900">Daftar Rapor Terunggah</h3>
-          <div id="teacher-rapor-list" class="space-y-3"></div>
+          <h3 class="text-base font-bold text-slate-900">Daftar Rapor Anak (Klik Nama untuk Melihat)</h3>
+          <div id="teacher-rapor-list" class="space-y-2.5"></div>
         </div>
       </section>
 
