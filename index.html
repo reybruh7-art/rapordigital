@@ -77,6 +77,7 @@
       const photoForm = document.getElementById("photo-form");
       const photoStudentSelect = document.getElementById("photo-student-select");
       const photoInput = document.getElementById("student-photo-input");
+      const deletePhotoBtn = document.getElementById("delete-photo-btn");
 
       STUDENTS.forEach((student) => {
         const opt1 = document.createElement("option");
@@ -97,6 +98,7 @@
 
       photoForm.addEventListener("submit", handleUploadPhoto);
       photoInput.addEventListener("change", handlePhotoSelect);
+      deletePhotoBtn.addEventListener("click", handleDeletePhoto);
       photoStudentSelect.addEventListener("change", () => {
         if (photoStudentSelect.value) {
           loadTeacherPhotoPreview(photoStudentSelect.value);
@@ -313,6 +315,39 @@
       }
     }
 
+    async function handleDeletePhoto() {
+      if (!currentUser || currentUser.role !== "teacher") return;
+
+      const studentName = document.getElementById("photo-student-select").value;
+      if (!studentName) {
+        showAppAlert("Pilih nama anak terlebih dahulu.", "error");
+        return;
+      }
+
+      const confirmed = confirm(`Hapus foto profil milik ${studentName}?`);
+      if (!confirmed) return;
+
+      const btn = document.getElementById("delete-photo-btn");
+      btn.disabled = true;
+      btn.textContent = "Menghapus...";
+
+      try {
+        await deleteDoc(doc(profileCollection, studentName));
+        selectedPhotoData = null;
+        document.getElementById("student-photo-input").value = "";
+        document.getElementById("photo-info").textContent = "Format JPG/PNG — maks. 500 KB";
+        document.getElementById("teacher-photo-preview").src = "";
+        document.getElementById("teacher-photo-preview-box").classList.add("hidden");
+        showAppAlert(`Foto profil ${studentName} berhasil dihapus.`, "success");
+      } catch (err) {
+        console.error(err);
+        showAppAlert("Gagal menghapus foto anak.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Hapus Foto";
+      }
+    }
+
     async function loadStudentPhoto(studentId) {
       const img = document.getElementById("student-profile-photo");
       const fallback = document.getElementById("student-profile-fallback");
@@ -526,12 +561,10 @@
               <button type="button" data-preview-id="${item.id}" class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                 Lihat
               </button>
-              <a href="${item.fileDataUrl}" download="${escapeAttr(item.fileName || "rapor")}" class="rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 shadow-sm">
-                Unduh
-              </a>
               ${
                 isTeacher
-                  ? `<button type="button" data-delete-id="${item.id}" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">Hapus</button>`
+                  ? `<a href="${item.fileDataUrl}" download="${escapeAttr(item.fileName || "rapor")}" class="rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 shadow-sm">Unduh</a>
+                     <button type="button" data-delete-id="${item.id}" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">Hapus</button>`
                   : ""
               }
             </div>
@@ -582,7 +615,7 @@
       } else if (item.fileType && item.fileType.startsWith("image/")) {
         body.innerHTML = `<img src="${item.fileDataUrl}" alt="${escapeAttr(item.fileName)}" class="mx-auto max-h-[70vh] rounded-xl object-contain" />`;
       } else {
-        body.innerHTML = `<p class="text-sm text-slate-600">Pratinjau langsung tidak tersedia untuk tipe file ini. Silakan klik tombol Unduh.</p>`;
+        body.innerHTML = `<p class="text-sm text-slate-600">Pratinjau langsung tidak tersedia untuk tipe file ini.</p>`;
       }
 
       modal.classList.remove("hidden");
@@ -753,7 +786,7 @@
               <h2 class="text-base font-bold text-slate-900">Foto Profil Anak</h2>
             </div>
             <p class="mt-1 text-xs text-slate-500">
-              Atur atau ubah foto anak yang akan tampil di halaman akun orang tua/murid.
+              Atur, ubah, atau hapus foto anak yang tampil di akun orang tua/murid.
             </p>
 
             <form id="photo-form" class="mt-5 space-y-4">
@@ -770,9 +803,18 @@
                 </select>
               </div>
 
-              <div id="teacher-photo-preview-box" class="hidden flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <img id="teacher-photo-preview" src="" alt="Preview Foto Anak" class="h-14 w-14 rounded-full object-cover border border-slate-300" />
-                <span class="text-xs font-medium text-slate-600">Pratinjau Foto Anak</span>
+              <div id="teacher-photo-preview-box" class="hidden flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div class="flex items-center gap-3">
+                  <img id="teacher-photo-preview" src="" alt="Preview Foto Anak" class="h-14 w-14 rounded-full object-cover border border-slate-300" />
+                  <span class="text-xs font-medium text-slate-600">Pratinjau Foto Anak</span>
+                </div>
+                <button
+                  id="delete-photo-btn"
+                  type="button"
+                  class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                >
+                  Hapus Foto
+                </button>
               </div>
 
               <div>
