@@ -1,893 +1,3343 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rapor Digital Perkembangan Anak - Semester 1 | SCD</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import {
-      getFirestore,
-      collection,
-      addDoc,
-      getDocs,
-      deleteDoc,
-      doc,
-      setDoc,
-      getDoc,
-      query,
-      where,
-      orderBy
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import React, { useState, useEffect } from 'react';
+import { auth, db } from './firebase/config';
+import {
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from 'firebase/auth';
+import {
+  collection,
+  addDoc,
+  getDocs,
+  doc,
+  getDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  orderBy,
+  serverTimestamp
+} from 'firebase/firestore';
+import {
+  Brain,
+  Baby,
+  CalendarCheck,
+  CheckCircle2,
+  Lock,
+  LogOut,
+  Users,
+  FileText,
+  Plus,
+  ArrowLeft,
+  Search,
+  Edit2,
+  Trash2,
+  MessageCircle,
+  Calendar,
+  X,
+  Printer,
+  AlertTriangle,
+  ShieldCheck,
+  ClipboardList,
+  History,
+  UserCheck,
+  MapPin,
+  Clock,
+  AtSign,
+  Phone,
+  HelpCircle,
+  Star,
+  LayoutDashboard,
+  Image as ImageIcon,
+  UserPlus,
+  CalendarDays,
+  Sparkles,
+  Award,
+  Receipt,
+  Eye,
+  Upload
+} from 'lucide-react';
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyA3t0n9NAYWe5Yg50dw2qRwJHYJHui0TXg",
-      authDomain: "raporscd.firebaseapp.com",
-      projectId: "raporscd",
-      storageBucket: "raporscd.firebasestorage.app",
-      messagingSenderId: "256056188353",
-      appId: "1:256056188353:web:4bb638a1e047f747e32340",
-      measurementId: "G-NSH6KMC3RW"
+const DAFTAR_LAYANAN = [
+  'Psikolog Klinis',
+  'Terapi Wicara',
+  'Fisioterapi',
+  'Terapi Perilaku',
+  'Earth Therapy',
+  'Okupasi Therapy',
+  'Sensori Integrasi'
+];
+
+const DEFAULT_LAYANAN = [
+  {
+    id: 'def-1',
+    nama: 'Psikolog Klinis',
+    deskripsi: 'Asesmen psikologis, tes kecerdasan & minat bakat, serta konseling anak, remaja, dan keluarga.',
+    foto: ''
+  },
+  {
+    id: 'def-2',
+    nama: 'Terapi Wicara',
+    deskripsi: 'Membantu kelancaran bicara, pemahaman bahasa, artikulasi, serta kemampuan komunikasi anak.',
+    foto: ''
+  },
+  {
+    id: 'def-3',
+    nama: 'Fisioterapi',
+    deskripsi: 'Latihan kekuatan otot, keseimbangan, koordinasi gerak, dan perkembangan motorik kasar.',
+    foto: ''
+  },
+  {
+    id: 'def-4',
+    nama: 'Terapi Perilaku',
+    deskripsi: 'Pendekatan terstruktur (ABA) untuk membentuk perilaku adaptif, fokus, dan kemandirian.',
+    foto: ''
+  },
+  {
+    id: 'def-5',
+    nama: 'Earth Therapy',
+    deskripsi: 'Terapi berbasis alam dan eksplorasi lingkungan untuk menstimulasi regulasi emosi & sensorik.',
+    foto: ''
+  },
+  {
+    id: 'def-6',
+    nama: 'Okupasi Therapy',
+    deskripsi: 'Melatih motorik halus, koordinasi mata-tangan, dan keterampilan aktivitas sehari-hari (ADL).',
+    foto: ''
+  },
+  {
+    id: 'def-7',
+    nama: 'Sensori Integrasi',
+    deskripsi: 'Membantu anak memproses dan merespons rangsangan sensorik (sentuhan, suara, gerak) secara optimal.',
+    foto: ''
+  }
+];
+
+const DEFAULT_TEAM = [
+  {
+    id: 'team-1',
+    kategori: 'Tim Psikolog Klinis',
+    nama: 'Tim Psikolog Klinis',
+    profesi: 'Asesmen diagnostik, evaluasi tumbuh kembang, serta konseling anak, remaja, dan keluarga.',
+    foto: ''
+  },
+  {
+    id: 'team-2',
+    kategori: 'Tim Terapis',
+    nama: 'Tim Terapis',
+    profesi: 'Terapi Wicara, Okupasi, Perilaku (ABA), Fisioterapi, Sensori Integrasi, dan Earth Therapy.',
+    foto: ''
+  }
+];
+
+// Kompresi foto otomatis di browser agar ringan disimpan di Firestore
+const compressImage = (file, maxWidth = 500) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (event) => {
+      const img = new Image();
+      img.src = event.target.result;
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, maxWidth / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.75));
+      };
+      img.onerror = (err) => reject(err);
     };
+    reader.onerror = (err) => reject(err);
+  });
+};
 
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-    const raporCollection = collection(db, "rapor_semester_1");
-    const profileCollection = collection(db, "student_profiles");
+// Baca file (PDF / Gambar) menjadi Data URL agar bisa dipratinjau tanpa download
+const readFileAsDataUrl = (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = (err) => reject(err);
+  });
+};
 
-    const ACCOUNTS = [
-      { username: "guru123", password: "scd123", role: "teacher", name: "Guru SCD", studentId: null },
-      { username: "Abrar", password: "12082011", role: "student", name: "Abrar", studentId: "Abrar" },
-      { username: "Celo", password: "09122012", role: "student", name: "Celo", studentId: "Celo" },
-      { username: "Izza", password: "11032019", role: "student", name: "Izza", studentId: "Izza" },
-      { username: "Fatih", password: "06062018", role: "student", name: "Fatih", studentId: "Fatih" },
-      { username: "Dafia", password: "13092021", role: "student", name: "Dafia", studentId: "Dafia" },
-      { username: "Taeyang", password: "14062020", role: "student", name: "Taeyang", studentId: "Taeyang" },
-      { username: "Umma", password: "16112018", role: "student", name: "Umma", studentId: "Umma" },
-      { username: "Shaffiya", password: "02012016", role: "student", name: "Shaffiya", studentId: "Shaffiya" },
-      { username: "Emilia", password: "28042020", role: "student", name: "Emilia", studentId: "Emilia" },
-      { username: "Enza", password: "25102017", role: "student", name: "Enza", studentId: "Enza" },
-      { username: "Kaimana", password: "14072014", role: "student", name: "Kaimana", studentId: "Kaimana" },
-      { username: "Maheswara", password: "30032012", role: "student", name: "Maheswara", studentId: "Maheswara" },
-      { username: "Nizam", password: "18052015", role: "student", name: "Nizam", studentId: "Nizam" },
-      { username: "Shakil", password: "05102013", role: "student", name: "Shakil", studentId: "Shakil" },
-      { username: "Danish", password: "21042011", role: "student", name: "Danish", studentId: "Danish" },
-      { username: "Alif", password: "03092000", role: "student", name: "Alif", studentId: "Alif" },
-      { username: "Ipang", password: "25011999", role: "student", name: "Ipang", studentId: "Ipang" },
-      { username: "Malika", password: "25062008", role: "student", name: "Malika", studentId: "Malika" },
-      { username: "Umar", password: "26072005", role: "student", name: "Umar", studentId: "Umar" },
-      { username: "Tian", password: "05102002", role: "student", name: "Tian", studentId: "Tian" },
-      { username: "Zalfa", password: "24082003", role: "student", name: "Zalfa", studentId: "Zalfa" }
-    ];
+const formatRupiah = (angka) => {
+  const num = Number(angka) || 0;
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0
+  }).format(num);
+};
 
-    const STUDENTS = ACCOUNTS.filter((acc) => acc.role === "student").map((acc) => acc.studentId);
+export default function App() {
+  const [view, setView] = useState('public'); // 'public' | 'login' | 'portal' | 'parent'
+  const [user, setUser] = useState(null);
+  const [userData, setUserData] = useState(null);
 
-    let currentUser = null;
-    let selectedFileData = null;
-    let selectedPhotoData = null;
+  // State Konten Dinamis Landing Page
+  const [services, setServices] = useState([]);
+  const [teamMembers, setTeamMembers] = useState([]);
 
-    window.addEventListener("DOMContentLoaded", () => {
-      const loginForm = document.getElementById("login-form");
-      const logoutBtn = document.getElementById("logout-btn");
-      const uploadForm = document.getElementById("upload-form");
-      const fileInput = document.getElementById("rapor-file");
-      const studentSelect = document.getElementById("student-select");
+  // State Form Kelola Beranda (Admin)
+  const [serviceForm, setServiceForm] = useState({ nama: '', deskripsi: '', foto: '' });
+  const [editingServiceId, setEditingServiceId] = useState(null);
+  const [teamForm, setTeamForm] = useState({ nama: '', profesi: '', foto: '' });
+  const [editingTeamId, setEditingTeamId] = useState(null);
+  const [cmsLoading, setCmsLoading] = useState(false);
 
-      const photoForm = document.getElementById("photo-form");
-      const photoStudentSelect = document.getElementById("photo-student-select");
-      const photoInput = document.getElementById("student-photo-input");
-      const deletePhotoBtn = document.getElementById("delete-photo-btn");
+  // State Form Reservasi Publik
+  const [form, setForm] = useState({
+    nama_orang_tua: '',
+    nomor_wa: '',
+    nama_anak: '',
+    usia_anak: '',
+    layanan_dipilih: 'Psikolog Klinis',
+    keluhan_awal: ''
+  });
+  const [loading, setLoading] = useState(false);
+  const [sukses, setSukses] = useState(false);
 
-      STUDENTS.forEach((student) => {
-        const opt1 = document.createElement("option");
-        opt1.value = student;
-        opt1.textContent = student;
-        studentSelect.appendChild(opt1);
+  // State Login Staf
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
 
-        const opt2 = document.createElement("option");
-        opt2.value = student;
-        opt2.textContent = student;
-        photoStudentSelect.appendChild(opt2);
-      });
+  // State Portal Orang Tua
+  const [parentForm, setParentForm] = useState({ nomor_rm: '', tanggal_lahir: '' });
+  const [parentError, setParentError] = useState('');
+  const [parentLoading, setParentLoading] = useState(false);
+  const [parentPatient, setParentPatient] = useState(null);
+  const [parentRecords, setParentRecords] = useState([]);
+  const [parentDateFilter, setParentDateFilter] = useState('');
+  const [parentEvaluations, setParentEvaluations] = useState([]);
+  const [activeEvalPreview, setActiveEvalPreview] = useState(null);
 
-      loginForm.addEventListener("submit", handleLogin);
-      logoutBtn.addEventListener("click", handleLogout);
-      uploadForm.addEventListener("submit", handleUploadRapor);
-      fileInput.addEventListener("change", handleFileSelect);
+  // State Portal Internal & Rekam Medis
+  const todayStr = new Date().toISOString().split('T')[0];
+  const [tab, setTab] = useState('bookings'); // 'bookings' | 'schedules' | 'patients' | 'invoices' | 'cms'
+  const [bookings, setBookings] = useState([]);
+  const [patients, setPatients] = useState([]);
+  const [searchPatient, setSearchPatient] = useState('');
+  const [selectedPatient, setSelectedPatient] = useState(null);
+  const [records, setRecords] = useState([]);
+  const [selectedDateFilter, setSelectedDateFilter] = useState('');
 
-      photoForm.addEventListener("submit", handleUploadPhoto);
-      photoInput.addEventListener("change", handlePhotoSelect);
-      deletePhotoBtn.addEventListener("click", handleDeletePhoto);
-      photoStudentSelect.addEventListener("change", () => {
-        if (photoStudentSelect.value) {
-          loadTeacherPhotoPreview(photoStudentSelect.value);
-        } else {
-          document.getElementById("teacher-photo-preview-box").classList.add("hidden");
+  // State Laporan Evaluasi Anak (Terapis)
+  const [evaluations, setEvaluations] = useState([]);
+  const [editingEvalId, setEditingEvalId] = useState(null);
+  const [evalForm, setEvalForm] = useState({
+    judul: '',
+    tanggal_evaluasi: todayStr,
+    catatan_terapis: '',
+    file_name: '',
+    file_type: '',
+    file_data: ''
+  });
+  const [evalUploading, setEvalUploading] = useState(false);
+
+  // State Penjadwalan Terapi
+  const [schedules, setSchedules] = useState([]);
+  const [scheduleDateFilter, setScheduleDateFilter] = useState(todayStr);
+  const [showScheduleForm, setShowScheduleForm] = useState(false);
+  const [editingScheduleId, setEditingScheduleId] = useState(null);
+  const [scheduleForm, setScheduleForm] = useState({
+    patient_id: '',
+    tanggal: todayStr,
+    jam: '09:00',
+    jenis_layanan: 'Terapi Wicara',
+    nama_terapis: '',
+    catatan: ''
+  });
+
+  // State Tagihan Otomatis (Admin)
+  const [invoices, setInvoices] = useState([]);
+  const [showInvoiceForm, setShowInvoiceForm] = useState(false);
+  const [invoiceForm, setInvoiceForm] = useState({
+    patient_id: '',
+    paket: 'Promo Bayar 8x (Diskon 50% 1x)',
+    tarif_per_sesi: '150000',
+    jumlah_sesi: '8',
+    diskon_persen: '50',
+    jatuh_tempo: todayStr,
+    catatan: ''
+  });
+
+  // Form Tambah / Edit Pasien
+  const [showAddPatient, setShowAddPatient] = useState(false);
+  const [editingPatientId, setEditingPatientId] = useState(null);
+  const [newPatient, setNewPatient] = useState({
+    nomor_rm: '',
+    nama_anak: '',
+    jenis_kelamin: 'Laki-laki',
+    tanggal_lahir: '',
+    alamat: '',
+    nama_orang_tua: '',
+    kontak_wa: '',
+    kontak_darurat: '',
+    alergi_medis: ''
+  });
+
+  // Form Asesmen Awal & Informed Consent
+  const [showAsesmenForm, setShowAsesmenForm] = useState(false);
+  const [asesmen, setAsesmen] = useState({
+    keluhan_utama: '',
+    riwayat_tumbuh_kembang: '',
+    diagnosa_awal: '',
+    informed_consent: false,
+    nama_penyetuju: ''
+  });
+
+  // Form Tambah / Edit Laporan Terapi Harian
+  const [editingReportId, setEditingReportId] = useState(null);
+  const [reportForm, setReportForm] = useState({
+    patient_id: '',
+    tanggal_terapi: todayStr,
+    jenis_layanan: 'Terapi Wicara',
+    laporan_terapi: ''
+  });
+
+  // Cek Role Klinis vs Admin
+  const roleLower = (userData?.role || '').toLowerCase();
+  const isAdmin = ['admin', 'resepsionis', 'cs', 'staf admin'].includes(roleLower);
+  const isClinical = !isAdmin;
+
+  useEffect(() => {
+    fetchPublicContent();
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser);
+      if (currentUser) {
+        try {
+          const snap = await getDoc(doc(db, 'users', currentUser.uid));
+          if (snap.exists()) {
+            setUserData(snap.data());
+          } else {
+            setUserData(null);
+          }
+        } catch {
+          setUserData(null);
         }
-      });
-
-      document.getElementById("close-modal-btn").addEventListener("click", closePreviewModal);
-      document.getElementById("preview-modal").addEventListener("click", (e) => {
-        if (e.target.id === "preview-modal") closePreviewModal();
-      });
+        setView('portal');
+      } else {
+        setUserData(null);
+      }
     });
+    return () => unsub();
+  }, []);
 
-    function showLoginError(msg) {
-      const errEl = document.getElementById("login-error");
-      if (!msg) {
-        errEl.classList.add("hidden");
-        errEl.textContent = "";
+  useEffect(() => {
+    if (view === 'portal' && userData?.aktif) {
+      if (isAdmin) {
+        fetchBookings();
+        fetchInvoices();
+        setTab('bookings');
       } else {
-        errEl.classList.remove("hidden");
-        errEl.textContent = msg;
+        setTab('patients');
       }
+      fetchPatients();
+      fetchSchedules();
+      fetchPublicContent();
     }
+  }, [view, userData, isAdmin]);
 
-    function showAppAlert(msg, type = "info") {
-      const alertEl = document.getElementById("app-alert");
-      alertEl.classList.remove("hidden", "bg-teal-50", "text-teal-800", "border-teal-200", "bg-red-50", "text-red-800", "border-red-200");
-      if (type === "error") {
-        alertEl.classList.add("bg-red-50", "text-red-800", "border", "border-red-200");
-      } else {
-        alertEl.classList.add("bg-teal-50", "text-teal-800", "border", "border-teal-200");
-      }
-      alertEl.textContent = msg;
-      setTimeout(() => {
-        alertEl.classList.add("hidden");
-      }, 4500);
+  const fetchPublicContent = async () => {
+    try {
+      const sSnap = await getDocs(collection(db, 'services'));
+      const sList = sSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setServices(sList);
+
+      const tSnap = await getDocs(collection(db, 'team_members'));
+      const tList = tSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setTeamMembers(tList);
+    } catch (err) {
+      console.error('Gagal memuat konten beranda:', err);
     }
+  };
 
-    async function handleLogin(e) {
-      e.preventDefault();
-      const usernameInput = document.getElementById("username").value.trim();
-      const passwordInput = document.getElementById("password").value;
+  const fetchBookings = async () => {
+    try {
+      const q = query(collection(db, 'bookings'), orderBy('created_at', 'desc'));
+      const snap = await getDocs(q);
+      setBookings(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
-      const matched = ACCOUNTS.find(
-        (acc) => acc.username === usernameInput && acc.password === passwordInput
+  const fetchPatients = async () => {
+    try {
+      const snap = await getDocs(collection(db, 'patients'));
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (a.nama_anak || '').localeCompare(b.nama_anak || ''));
+      setPatients(list);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const fetchSchedules = async () => {
+    try {
+      const snap = await getDocs(collection(db, 'schedules'));
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => {
+        const cmpDate = (a.tanggal || '').localeCompare(b.tanggal || '');
+        if (cmpDate !== 0) return cmpDate;
+        return (a.jam || '').localeCompare(b.jam || '');
+      });
+      setSchedules(list);
+    } catch (err) {
+      console.error('Gagal memuat jadwal:', err);
+    }
+  };
+
+  const fetchInvoices = async () => {
+    try {
+      const q = query(collection(db, 'invoices'), orderBy('created_at', 'desc'));
+      const snap = await getDocs(q);
+      setInvoices(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    } catch (err) {
+      console.error('Gagal memuat tagihan:', err);
+    }
+  };
+
+  const fetchRecords = async (patientId) => {
+    try {
+      const q = query(
+        collection(db, 'patients', patientId, 'medical_records'),
+        orderBy('created_at', 'desc')
       );
+      const snap = await getDocs(q);
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setRecords(list);
 
-      if (!matched) {
-        showLoginError("Username atau password tidak sesuai. Silakan periksa kembali.");
-        return;
-      }
+      const dates = [
+        ...new Set(
+          list
+            .map((r) => r.tanggal_terapi)
+            .filter((t) => typeof t === 'string' && t.trim() !== '')
+        )
+      ].sort((a, b) => b.localeCompare(a));
 
-      showLoginError("");
-      currentUser = matched;
-
-      document.getElementById("login-view").classList.add("hidden");
-      document.getElementById("dashboard-view").classList.remove("hidden");
-      document.getElementById("active-user-badge").textContent =
-        matched.role === "teacher" ? `${matched.name} (Guru)` : `Orang Tua / Murid: ${matched.name}`;
-
-      if (matched.role === "teacher") {
-        document.getElementById("teacher-dashboard").classList.remove("hidden");
-        document.getElementById("student-dashboard").classList.add("hidden");
-        await loadTeacherRaporList();
+      if (dates.length > 0) {
+        setSelectedDateFilter(dates[0]);
       } else {
-        document.getElementById("teacher-dashboard").classList.add("hidden");
-        document.getElementById("student-dashboard").classList.remove("hidden");
-        document.getElementById("student-header-name").textContent = matched.studentId;
-        await Promise.all([
-          loadStudentPhoto(matched.studentId),
-          loadStudentRaporList(matched.studentId)
-        ]);
+        setSelectedDateFilter('');
       }
+
+      const evalQ = query(
+        collection(db, 'patients', patientId, 'evaluations'),
+        orderBy('created_at', 'desc')
+      );
+      const evalSnap = await getDocs(evalQ);
+      setEvaluations(evalSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    } catch (err) {
+      console.error(err);
     }
+  };
 
-    function handleLogout() {
-      currentUser = null;
-      selectedFileData = null;
-      selectedPhotoData = null;
-      document.getElementById("login-form").reset();
-      document.getElementById("upload-form").reset();
-      document.getElementById("photo-form").reset();
-      document.getElementById("file-info").textContent = "Belum ada file dipilih (PDF, JPG, PNG — maks. 750 KB)";
-      document.getElementById("photo-info").textContent = "Format JPG/PNG — maks. 500 KB";
-      document.getElementById("teacher-photo-preview-box").classList.add("hidden");
-      document.getElementById("dashboard-view").classList.add("hidden");
-      document.getElementById("login-view").classList.remove("hidden");
-      showLoginError("");
+  // ================= HANDLER FILE EVALUASI ANAK (TERAPIS) =================
+  const handleEvalFileChange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 900 * 1024) {
+      alert('Ukuran file maksimal 900 KB agar dapat disimpan dengan lancar.');
+      return;
     }
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setEvalForm({
+        ...evalForm,
+        file_name: file.name,
+        file_type: file.type || '',
+        file_data: dataUrl
+      });
+    } catch (err) {
+      alert('Gagal membaca file: ' + err.message);
+    }
+  };
 
-    function handleFileSelect(e) {
-      const file = e.target.files[0];
-      const infoEl = document.getElementById("file-info");
-      selectedFileData = null;
-
-      if (!file) {
-        infoEl.textContent = "Belum ada file dipilih (PDF, JPG, PNG — maks. 750 KB)";
-        return;
+  const handleSaveEvaluation = async (e) => {
+    e.preventDefault();
+    if (!selectedPatient) return;
+    if (!evalForm.file_data) {
+      alert('Pilih file laporan evaluasi terlebih dahulu.');
+      return;
+    }
+    setEvalUploading(true);
+    try {
+      const actorName = userData?.nama || user.email;
+      if (editingEvalId) {
+        await updateDoc(doc(db, 'patients', selectedPatient.id, 'evaluations', editingEvalId), {
+          judul: evalForm.judul,
+          tanggal_evaluasi: evalForm.tanggal_evaluasi,
+          catatan_terapis: evalForm.catatan_terapis || '',
+          file_name: evalForm.file_name,
+          file_type: evalForm.file_type,
+          file_data: evalForm.file_data,
+          edited_by: actorName,
+          edited_at: serverTimestamp()
+        });
+        alert('File laporan evaluasi berhasil diperbarui!');
+      } else {
+        await addDoc(collection(db, 'patients', selectedPatient.id, 'evaluations'), {
+          judul: evalForm.judul,
+          tanggal_evaluasi: evalForm.tanggal_evaluasi,
+          catatan_terapis: evalForm.catatan_terapis || '',
+          file_name: evalForm.file_name,
+          file_type: evalForm.file_type,
+          file_data: evalForm.file_data,
+          uploaded_by: actorName,
+          created_at: serverTimestamp()
+        });
+        alert('File laporan evaluasi anak berhasil diunggah!');
       }
+      setEditingEvalId(null);
+      setEvalForm({
+        judul: '',
+        tanggal_evaluasi: todayStr,
+        catatan_terapis: '',
+        file_name: '',
+        file_type: '',
+        file_data: ''
+      });
+      await fetchRecords(selectedPatient.id);
+    } catch (err) {
+      alert('Gagal menyimpan laporan evaluasi: ' + err.message);
+    }
+    setEvalUploading(false);
+  };
 
-      const allowedTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
-      if (!allowedTypes.includes(file.type)) {
-        infoEl.textContent = "Format file tidak didukung. Gunakan PDF, JPG, atau PNG.";
-        e.target.value = "";
-        return;
+  const handleEditEvalClick = (ev) => {
+    setEditingEvalId(ev.id);
+    setEvalForm({
+      judul: ev.judul || '',
+      tanggal_evaluasi: ev.tanggal_evaluasi || todayStr,
+      catatan_terapis: ev.catatan_terapis || '',
+      file_name: ev.file_name || '',
+      file_type: ev.file_type || '',
+      file_data: ev.file_data || ''
+    });
+  };
+
+  const handleDeleteEvaluation = async (evalId, judul) => {
+    if (!window.confirm(`Hapus file evaluasi "${judul}"?`)) return;
+    try {
+      await deleteDoc(doc(db, 'patients', selectedPatient.id, 'evaluations', evalId));
+      if (editingEvalId === evalId) {
+        setEditingEvalId(null);
+        setEvalForm({
+          judul: '',
+          tanggal_evaluasi: todayStr,
+          catatan_terapis: '',
+          file_name: '',
+          file_type: '',
+          file_data: ''
+        });
       }
+      await fetchRecords(selectedPatient.id);
+    } catch (err) {
+      alert('Gagal menghapus file evaluasi: ' + err.message);
+    }
+  };
 
-      const maxSizeBytes = 750 * 1024;
-      if (file.size > maxSizeBytes) {
-        infoEl.textContent = `Ukuran file (${(file.size / 1024).toFixed(0)} KB) melebihi batas 750 KB.`;
-        e.target.value = "";
-        return;
-      }
+  // ================= HANDLER TAGIHAN OTOMATIS (ADMIN) =================
+  const hitungTotalTagihan = (tarif, jumlah, diskonPersen, paket) => {
+    const t = Math.max(0, Number(tarif) || 0);
+    const j = Math.max(1, Number(jumlah) || 1);
+    const subtotal = t * j;
+    const isPromo8x = (paket || '').toLowerCase().includes('8x');
+    const potongan = isPromo8x ? t * 0.5 : subtotal * ((Number(diskonPersen) || 0) / 100);
+    return {
+      subtotal,
+      potongan,
+      total: Math.max(0, subtotal - potongan)
+    };
+  };
 
-      const reader = new FileReader();
-      reader.onload = () => {
-        selectedFileData = {
-          fileName: file.name,
-          fileType: file.type,
-          fileSize: file.size,
-          dataUrl: reader.result
-        };
-        infoEl.textContent = `File siap: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+  const handleCreateInvoice = async (e) => {
+    e.preventDefault();
+    const p = patients.find((item) => item.id === invoiceForm.patient_id);
+    if (!p) {
+      alert('Pilih pasien terlebih dahulu.');
+      return;
+    }
+    const { subtotal, potongan, total } = hitungTotalTagihan(
+      invoiceForm.tarif_per_sesi,
+      invoiceForm.jumlah_sesi,
+      invoiceForm.diskon_persen,
+      invoiceForm.paket
+    );
+
+    try {
+      await addDoc(collection(db, 'invoices'), {
+        patient_id: p.id,
+        nama_anak: p.nama_anak || '',
+        nomor_rm: p.nomor_rm || '',
+        nama_orang_tua: p.nama_orang_tua || '',
+        kontak_wa: p.kontak_wa || '',
+        paket: invoiceForm.paket,
+        tarif_per_sesi: Number(invoiceForm.tarif_per_sesi) || 0,
+        jumlah_sesi: Number(invoiceForm.jumlah_sesi) || 1,
+        subtotal,
+        potongan,
+        total,
+        jatuh_tempo: invoiceForm.jatuh_tempo,
+        catatan: invoiceForm.catatan || '',
+        status: 'belum_lunas',
+        created_at: serverTimestamp(),
+        created_by: userData?.nama || user.email
+      });
+      setShowInvoiceForm(false);
+      setInvoiceForm({
+        patient_id: '',
+        paket: 'Promo Bayar 8x (Diskon 50% 1x)',
+        tarif_per_sesi: '150000',
+        jumlah_sesi: '8',
+        diskon_persen: '50',
+        jatuh_tempo: todayStr,
+        catatan: ''
+      });
+      fetchInvoices();
+      alert('Tagihan berhasil dibuat!');
+    } catch (err) {
+      alert('Gagal membuat tagihan: ' + err.message);
+    }
+  };
+
+  const handleUpdateInvoiceStatus = async (id, newStatus) => {
+    try {
+      await updateDoc(doc(db, 'invoices', id), { status: newStatus });
+      fetchInvoices();
+    } catch (err) {
+      alert('Gagal mengubah status tagihan: ' + err.message);
+    }
+  };
+
+  const handleDeleteInvoice = async (id, nama) => {
+    if (!window.confirm(`Hapus data tagihan untuk "${nama}"?`)) return;
+    try {
+      await deleteDoc(doc(db, 'invoices', id));
+      fetchInvoices();
+    } catch (err) {
+      alert('Gagal menghapus tagihan: ' + err.message);
+    }
+  };
+
+  // ================= HANDLER PENJADWALAN TERAPI =================
+  const handleSaveSchedule = async (e) => {
+    e.preventDefault();
+    const p = patients.find((item) => item.id === scheduleForm.patient_id);
+    if (!p) {
+      alert('Pilih pasien terlebih dahulu.');
+      return;
+    }
+    try {
+      const payload = {
+        patient_id: p.id,
+        nama_anak: p.nama_anak || '',
+        nomor_rm: p.nomor_rm || '',
+        nama_orang_tua: p.nama_orang_tua || '',
+        kontak_wa: p.kontak_wa || '',
+        tanggal: scheduleForm.tanggal,
+        jam: scheduleForm.jam,
+        jenis_layanan: scheduleForm.jenis_layanan,
+        nama_terapis: scheduleForm.nama_terapis,
+        catatan: scheduleForm.catatan || '',
+        updated_at: serverTimestamp()
       };
-      reader.readAsDataURL(file);
+
+      if (editingScheduleId) {
+        await updateDoc(doc(db, 'schedules', editingScheduleId), payload);
+        alert('Jadwal berhasil diperbarui!');
+      } else {
+        await addDoc(collection(db, 'schedules'), {
+          ...payload,
+          status: 'terjadwal',
+          created_at: serverTimestamp(),
+          created_by: userData?.nama || user.email
+        });
+        alert('Jadwal terapi berhasil ditambahkan!');
+      }
+
+      setShowScheduleForm(false);
+      setEditingScheduleId(null);
+      setScheduleForm({
+        patient_id: '',
+        tanggal: scheduleDateFilter || todayStr,
+        jam: '09:00',
+        jenis_layanan: 'Terapi Wicara',
+        nama_terapis: '',
+        catatan: ''
+      });
+      fetchSchedules();
+    } catch (err) {
+      alert('Gagal menyimpan jadwal: ' + err.message);
     }
+  };
 
-    function handlePhotoSelect(e) {
-      const file = e.target.files[0];
-      const infoEl = document.getElementById("photo-info");
-      selectedPhotoData = null;
+  const handleUpdateScheduleStatus = async (id, newStatus) => {
+    try {
+      await updateDoc(doc(db, 'schedules', id), { status: newStatus });
+      fetchSchedules();
+    } catch (err) {
+      alert('Gagal mengubah status jadwal: ' + err.message);
+    }
+  };
 
-      if (!file) {
-        infoEl.textContent = "Format JPG/PNG — maks. 500 KB";
+  const handleDeleteSchedule = async (id, nama) => {
+    if (!window.confirm(`Hapus jadwal terapi untuk "${nama}"?`)) return;
+    try {
+      await deleteDoc(doc(db, 'schedules', id));
+      fetchSchedules();
+    } catch (err) {
+      alert('Gagal menghapus jadwal: ' + err.message);
+    }
+  };
+
+  // ================= HANDLER PENDAFTAR BARU (ADMIN) =================
+  const handleUpdateBookingStatus = async (id, newStatus) => {
+    try {
+      await updateDoc(doc(db, 'bookings', id), { status: newStatus });
+      fetchBookings();
+    } catch (err) {
+      alert('Gagal mengubah status: ' + err.message);
+    }
+  };
+
+  const handleDeleteBooking = async (id, nama) => {
+    if (!window.confirm(`Hapus data pendaftar "${nama}"?`)) return;
+    try {
+      await deleteDoc(doc(db, 'bookings', id));
+      fetchBookings();
+    } catch (err) {
+      alert('Gagal menghapus pendaftar: ' + err.message);
+    }
+  };
+
+  const handleConvertBookingToPatient = (b) => {
+    setEditingPatientId(null);
+    setNewPatient({
+      nomor_rm: '',
+      nama_anak: b.nama_anak || '',
+      jenis_kelamin: 'Laki-laki',
+      tanggal_lahir: '',
+      alamat: '',
+      nama_orang_tua: b.nama_orang_tua || '',
+      kontak_wa: b.nomor_wa || '',
+      kontak_darurat: '',
+      alergi_medis: ''
+    });
+    setShowAddPatient(true);
+    setTab('patients');
+    setSelectedPatient(null);
+  };
+
+  // ================= HANDLER CMS BERANDA (ADMIN) =================
+  const handleServicePhotoChange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImage(file, 500);
+      setServiceForm({ ...serviceForm, foto: compressed });
+    } catch (err) {
+      alert('Gagal memproses foto: ' + err.message);
+    }
+  };
+
+  const handleSaveService = async (e) => {
+    e.preventDefault();
+    setCmsLoading(true);
+    try {
+      if (editingServiceId) {
+        await updateDoc(doc(db, 'services', editingServiceId), {
+          ...serviceForm,
+          updated_at: serverTimestamp()
+        });
+      } else {
+        await addDoc(collection(db, 'services'), {
+          ...serviceForm,
+          created_at: serverTimestamp()
+        });
+      }
+      setServiceForm({ nama: '', deskripsi: '', foto: '' });
+      setEditingServiceId(null);
+      await fetchPublicContent();
+      alert('Layanan berhasil disimpan!');
+    } catch (err) {
+      alert('Gagal menyimpan layanan: ' + err.message);
+    }
+    setCmsLoading(false);
+  };
+
+  const handleDeleteService = async (id, nama) => {
+    if (!window.confirm(`Hapus layanan "${nama}" dari beranda?`)) return;
+    try {
+      await deleteDoc(doc(db, 'services', id));
+      await fetchPublicContent();
+    } catch (err) {
+      alert('Gagal menghapus layanan: ' + err.message);
+    }
+  };
+
+  const handleTeamPhotoChange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImage(file, 400);
+      setTeamForm({ ...teamForm, foto: compressed });
+    } catch (err) {
+      alert('Gagal memproses foto: ' + err.message);
+    }
+  };
+
+  const handleSaveTeam = async (e) => {
+    e.preventDefault();
+    setCmsLoading(true);
+    try {
+      if (editingTeamId) {
+        await updateDoc(doc(db, 'team_members', editingTeamId), {
+          ...teamForm,
+          updated_at: serverTimestamp()
+        });
+      } else {
+        await addDoc(collection(db, 'team_members'), {
+          ...teamForm,
+          created_at: serverTimestamp()
+        });
+      }
+      setTeamForm({ nama: '', profesi: '', foto: '' });
+      setEditingTeamId(null);
+      await fetchPublicContent();
+      alert('Profil tim berhasil disimpan!');
+    } catch (err) {
+      alert('Gagal menyimpan profil tim: ' + err.message);
+    }
+    setCmsLoading(false);
+  };
+
+  const handleDeleteTeam = async (id, nama) => {
+    if (!window.confirm(`Hapus profil "${nama}" dari beranda?`)) return;
+    try {
+      await deleteDoc(doc(db, 'team_members', id));
+      await fetchPublicContent();
+    } catch (err) {
+      alert('Gagal menghapus profil: ' + err.message);
+    }
+  };
+
+  const formatWA = (nomor, text = '') => {
+    if (!nomor) return '';
+    let clean = nomor.replace(/[^0-9]/g, '');
+    if (clean.startsWith('0')) clean = '62' + clean.slice(1);
+    const url = `https://wa.me/${clean}`;
+    return text ? `${url}?text=${encodeURIComponent(text)}` : url;
+  };
+
+  const formatTanggal = (timestamp) => {
+    if (!timestamp) return 'Baru saja';
+    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+    return date.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  const formatTanggalIndo = (dateStr) => {
+    if (!dateStr || typeof dateStr !== 'string') return '-';
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return dateStr;
+    const [y, m, d] = parts;
+    const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const idx = parseInt(m, 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx > 11) return dateStr;
+    return `${parseInt(d, 10)} ${bulan[idx]} ${y}`;
+  };
+
+  // ================= HANDLER PORTAL ORANG TUA =================
+  const handleParentLogin = async (e) => {
+    e.preventDefault();
+    setParentError('');
+    setParentLoading(true);
+    try {
+      const q = query(
+        collection(db, 'patients'),
+        where('nomor_rm', '==', parentForm.nomor_rm.trim()),
+        where('tanggal_lahir', '==', parentForm.tanggal_lahir)
+      );
+      const snap = await getDocs(q);
+      if (snap.empty) {
+        setParentError('Data tidak ditemukan. Pastikan No. RM dan Tanggal Lahir Anak sesuai.');
+        setParentLoading(false);
         return;
       }
+      const pDoc = snap.docs[0];
+      const pData = { id: pDoc.id, ...pDoc.data() };
+      setParentPatient(pData);
+      setActiveEvalPreview(null);
 
-      const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-      if (!allowedTypes.includes(file.type)) {
-        infoEl.textContent = "Format foto harus JPG atau PNG.";
-        e.target.value = "";
-        return;
+      const recQ = query(
+        collection(db, 'patients', pDoc.id, 'medical_records'),
+        orderBy('created_at', 'desc')
+      );
+      const recSnap = await getDocs(recQ);
+      const activeRecs = recSnap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((r) => r.status !== 'dibatalkan');
+      setParentRecords(activeRecs);
+
+      const dates = [
+        ...new Set(
+          activeRecs
+            .map((r) => r.tanggal_terapi)
+            .filter((t) => typeof t === 'string' && t.trim() !== '')
+        )
+      ].sort((a, b) => b.localeCompare(a));
+      setParentDateFilter(dates.length > 0 ? dates[0] : '');
+
+      const evalQ = query(
+        collection(db, 'patients', pDoc.id, 'evaluations'),
+        orderBy('created_at', 'desc')
+      );
+      const evalSnap = await getDocs(evalQ);
+      setParentEvaluations(evalSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    } catch (err) {
+      setParentError('Gagal memuat data: ' + err.message);
+    }
+    setParentLoading(false);
+  };
+
+  const handleParentLogout = () => {
+    setParentPatient(null);
+    setParentRecords([]);
+    setParentEvaluations([]);
+    setActiveEvalPreview(null);
+    setParentForm({ nomor_rm: '', tanggal_lahir: '' });
+    setParentError('');
+    setView('public');
+  };
+
+  const handleSubmitBooking = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await addDoc(collection(db, 'bookings'), {
+        ...form,
+        status: 'menunggu',
+        created_at: serverTimestamp()
+      });
+      setSukses(true);
+      setForm({
+        nama_orang_tua: '',
+        nomor_wa: '',
+        nama_anak: '',
+        usia_anak: '',
+        layanan_dipilih: 'Psikolog Klinis',
+        keluhan_awal: ''
+      });
+    } catch (error) {
+      alert('Gagal mengirim pendaftaran: ' + error.message);
+    }
+    setLoading(false);
+  };
+
+  const handleGoogleLogin = async () => {
+    setLoginError('');
+    try {
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+    } catch (err) {
+      setLoginError(err.message);
+    }
+  };
+
+  const handleEmailLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (err) {
+      setLoginError('Email atau password salah.');
+    }
+  };
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    setView('public');
+  };
+
+  // ================= HANDLER PASIEN =================
+  const handleSavePatient = async (e) => {
+    e.preventDefault();
+    try {
+      if (editingPatientId) {
+        await updateDoc(doc(db, 'patients', editingPatientId), {
+          ...newPatient,
+          updated_at: serverTimestamp(),
+          updated_by: userData?.nama || user.email
+        });
+        if (selectedPatient && selectedPatient.id === editingPatientId) {
+          setSelectedPatient({ ...selectedPatient, ...newPatient });
+        }
+      } else {
+        await addDoc(collection(db, 'patients'), {
+          ...newPatient,
+          created_at: serverTimestamp(),
+          created_by: userData?.nama || user.email
+        });
       }
+      setShowAddPatient(false);
+      setEditingPatientId(null);
+      setNewPatient({
+        nomor_rm: '',
+        nama_anak: '',
+        jenis_kelamin: 'Laki-laki',
+        tanggal_lahir: '',
+        alamat: '',
+        nama_orang_tua: '',
+        kontak_wa: '',
+        kontak_darurat: '',
+        alergi_medis: ''
+      });
+      fetchPatients();
+    } catch (err) {
+      alert('Gagal menyimpan data pasien: ' + err.message);
+    }
+  };
 
-      const maxSizeBytes = 500 * 1024;
-      if (file.size > maxSizeBytes) {
-        infoEl.textContent = `Ukuran foto (${(file.size / 1024).toFixed(0)} KB) melebihi batas 500 KB.`;
-        e.target.value = "";
-        return;
-      }
+  const handleEditPatientClick = (p, e) => {
+    e.stopPropagation();
+    setNewPatient({
+      nomor_rm: p.nomor_rm || '',
+      nama_anak: p.nama_anak || '',
+      jenis_kelamin: p.jenis_kelamin || 'Laki-laki',
+      tanggal_lahir: p.tanggal_lahir || '',
+      alamat: p.alamat || '',
+      nama_orang_tua: p.nama_orang_tua || '',
+      kontak_wa: p.kontak_wa || '',
+      kontak_darurat: p.kontak_darurat || '',
+      alergi_medis: p.alergi_medis || ''
+    });
+    setEditingPatientId(p.id);
+    setShowAddPatient(true);
+  };
 
-      const reader = new FileReader();
-      reader.onload = () => {
-        selectedPhotoData = reader.result;
-        infoEl.textContent = `Foto siap: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
-        document.getElementById("teacher-photo-preview").src = reader.result;
-        document.getElementById("teacher-photo-preview-box").classList.remove("hidden");
+  const handleDeletePatient = async (id, nama, e) => {
+    e.stopPropagation();
+    if (!window.confirm(`Yakin ingin menghapus data pasien "${nama}"?`)) return;
+    try {
+      await deleteDoc(doc(db, 'patients', id));
+      if (selectedPatient?.id === id) setSelectedPatient(null);
+      fetchPatients();
+    } catch (err) {
+      alert('Gagal menghapus pasien: ' + err.message);
+    }
+  };
+
+  // ================= HANDLER ASESMEN AWAL & CONSENT =================
+  const handleOpenPatientRME = (p) => {
+    setSelectedPatient(p);
+    setAsesmen({
+      keluhan_utama: p.asesmen_awal?.keluhan_utama || '',
+      riwayat_tumbuh_kembang: p.asesmen_awal?.riwayat_tumbuh_kembang || '',
+      diagnosa_awal: p.asesmen_awal?.diagnosa_awal || '',
+      informed_consent: p.asesmen_awal?.informed_consent || false,
+      nama_penyetuju: p.asesmen_awal?.nama_penyetuju || p.nama_orang_tua || ''
+    });
+    setShowAsesmenForm(false);
+    setEditingReportId(null);
+    setReportForm({
+      patient_id: p.id,
+      tanggal_terapi: todayStr,
+      jenis_layanan: 'Terapi Wicara',
+      laporan_terapi: ''
+    });
+    setEditingEvalId(null);
+    setEvalForm({
+      judul: '',
+      tanggal_evaluasi: todayStr,
+      catatan_terapis: '',
+      file_name: '',
+      file_type: '',
+      file_data: ''
+    });
+    fetchRecords(p.id);
+  };
+
+  const handleSaveAsesmen = async (e) => {
+    e.preventDefault();
+    if (!selectedPatient) return;
+    try {
+      const asesmenData = {
+        ...asesmen,
+        updated_at: new Date().toISOString(),
+        updated_by: userData?.nama || user.email
       };
-      reader.readAsDataURL(file);
+      await updateDoc(doc(db, 'patients', selectedPatient.id), {
+        asesmen_awal: asesmenData
+      });
+      setSelectedPatient({ ...selectedPatient, asesmen_awal: asesmenData });
+      setShowAsesmenForm(false);
+      fetchPatients();
+      alert('Asesmen Awal & Informed Consent berhasil disimpan!');
+    } catch (err) {
+      alert('Gagal menyimpan asesmen: ' + err.message);
     }
+  };
 
-    async function loadTeacherPhotoPreview(studentId) {
-      const box = document.getElementById("teacher-photo-preview-box");
-      const img = document.getElementById("teacher-photo-preview");
-      try {
-        const snap = await getDoc(doc(profileCollection, studentId));
-        if (snap.exists() && snap.data().photoUrl) {
-          img.src = snap.data().photoUrl;
-          box.classList.remove("hidden");
-        } else {
-          box.classList.add("hidden");
-        }
-      } catch (err) {
-        console.error(err);
-      }
+  // ================= HANDLER LAPORAN TERAPI & AUDIT TRAIL =================
+  const handleSaveReport = async (e) => {
+    e.preventDefault();
+    const targetPatientId = reportForm.patient_id || selectedPatient?.id;
+    if (!targetPatientId) {
+      alert('Pilih nama anak terlebih dahulu.');
+      return;
     }
-
-    async function handleUploadPhoto(e) {
-      e.preventDefault();
-      if (!currentUser || currentUser.role !== "teacher") return;
-
-      const studentName = document.getElementById("photo-student-select").value;
-      const btn = document.getElementById("photo-submit-btn");
-
-      if (!studentName) {
-        showAppAlert("Pilih nama anak terlebih dahulu.", "error");
-        return;
-      }
-      if (!selectedPhotoData) {
-        showAppAlert("Pilih file foto anak terlebih dahulu.", "error");
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = "Menyimpan...";
-
-      try {
-        await setDoc(doc(profileCollection, studentName), {
-          studentId: studentName,
-          photoUrl: selectedPhotoData,
-          updatedAt: new Date().toISOString()
+    try {
+      if (editingReportId) {
+        await updateDoc(doc(db, 'patients', targetPatientId, 'medical_records', editingReportId), {
+          tanggal_terapi: reportForm.tanggal_terapi,
+          jenis_layanan: reportForm.jenis_layanan,
+          laporan_terapi: reportForm.laporan_terapi,
+          edited_at: serverTimestamp(),
+          edited_by: userData?.nama || user.email
         });
-        showAppAlert(`Foto profil ${studentName} berhasil diperbarui.`, "success");
-        selectedPhotoData = null;
-        document.getElementById("student-photo-input").value = "";
-        document.getElementById("photo-info").textContent = "Format JPG/PNG — maks. 500 KB";
-      } catch (err) {
-        console.error(err);
-        showAppAlert("Gagal menyimpan foto anak.", "error");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Simpan Foto Anak";
-      }
-    }
-
-    async function handleDeletePhoto() {
-      if (!currentUser || currentUser.role !== "teacher") return;
-
-      const studentName = document.getElementById("photo-student-select").value;
-      if (!studentName) {
-        showAppAlert("Pilih nama anak terlebih dahulu.", "error");
-        return;
-      }
-
-      const confirmed = confirm(`Hapus foto profil milik ${studentName}?`);
-      if (!confirmed) return;
-
-      const btn = document.getElementById("delete-photo-btn");
-      btn.disabled = true;
-      btn.textContent = "Menghapus...";
-
-      try {
-        await deleteDoc(doc(profileCollection, studentName));
-        selectedPhotoData = null;
-        document.getElementById("student-photo-input").value = "";
-        document.getElementById("photo-info").textContent = "Format JPG/PNG — maks. 500 KB";
-        document.getElementById("teacher-photo-preview").src = "";
-        document.getElementById("teacher-photo-preview-box").classList.add("hidden");
-        showAppAlert(`Foto profil ${studentName} berhasil dihapus.`, "success");
-      } catch (err) {
-        console.error(err);
-        showAppAlert("Gagal menghapus foto anak.", "error");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Hapus Foto";
-      }
-    }
-
-    async function loadStudentPhoto(studentId) {
-      const img = document.getElementById("student-profile-photo");
-      const fallback = document.getElementById("student-profile-fallback");
-      fallback.textContent = studentId.charAt(0).toUpperCase();
-
-      try {
-        const snap = await getDoc(doc(profileCollection, studentId));
-        if (snap.exists() && snap.data().photoUrl) {
-          img.src = snap.data().photoUrl;
-          img.classList.remove("hidden");
-          fallback.classList.add("hidden");
-        } else {
-          img.classList.add("hidden");
-          fallback.classList.remove("hidden");
-        }
-      } catch (err) {
-        console.error(err);
-        img.classList.add("hidden");
-        fallback.classList.remove("hidden");
-      }
-    }
-
-    async function handleUploadRapor(e) {
-      e.preventDefault();
-      if (!currentUser || currentUser.role !== "teacher") return;
-
-      const studentName = document.getElementById("student-select").value;
-      const submitBtn = document.getElementById("upload-submit-btn");
-
-      if (!studentName) {
-        showAppAlert("Silakan pilih nama anak terlebih dahulu.", "error");
-        return;
-      }
-
-      if (!selectedFileData) {
-        showAppAlert("Silakan pilih file rapor terlebih dahulu.", "error");
-        return;
-      }
-
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Mengunggah...";
-
-      try {
-        await addDoc(raporCollection, {
-          studentId: studentName,
-          studentName: studentName,
-          semester: "Semester 1",
-          fileName: selectedFileData.fileName,
-          fileType: selectedFileData.fileType,
-          fileSize: selectedFileData.fileSize,
-          fileDataUrl: selectedFileData.dataUrl,
-          uploadedBy: currentUser.username,
-          createdAt: new Date().toISOString()
+        alert('Laporan Terapi berhasil direvisi!');
+      } else {
+        await addDoc(collection(db, 'patients', targetPatientId, 'medical_records'), {
+          tanggal_terapi: reportForm.tanggal_terapi,
+          jenis_layanan: reportForm.jenis_layanan,
+          laporan_terapi: reportForm.laporan_terapi,
+          status: 'aktif',
+          staff_id: user.uid,
+          nama_staff: userData?.nama || user.email,
+          created_at: serverTimestamp()
         });
-
-        document.getElementById("upload-form").reset();
-        selectedFileData = null;
-        document.getElementById("file-info").textContent = "Belum ada file dipilih (PDF, JPG, PNG — maks. 750 KB)";
-        showAppAlert(`Rapor Semester 1 untuk ${studentName} berhasil diunggah.`, "success");
-        await loadTeacherRaporList();
-      } catch (err) {
-        console.error(err);
-        showAppAlert("Gagal mengunggah rapor ke Firestore.", "error");
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Unggah Rapor";
+        alert('Laporan Terapi berhasil disimpan!');
       }
-    }
-
-    async function loadTeacherRaporList() {
-      const container = document.getElementById("teacher-rapor-list");
-      container.innerHTML = `<p class="text-sm text-slate-500 py-4">Memuat data rapor...</p>`;
-
-      try {
-        const q = query(raporCollection, orderBy("createdAt", "desc"));
-        const snap = await getDocs(q);
-
-        const allItems = [];
-        snap.forEach((docSnap) => {
-          allItems.push({ id: docSnap.id, ...docSnap.data() });
-        });
-
-        const grouped = new Map();
-        STUDENTS.forEach((name) => grouped.set(name, []));
-
-        allItems.forEach((item) => {
-          const key = item.studentId || item.studentName;
-          if (!grouped.has(key)) grouped.set(key, []);
-          grouped.get(key).push(item);
-        });
-
-        container.innerHTML = Array.from(grouped.entries())
-          .map(([studentName, items]) => {
-            const count = items.length;
-            const badgeClass = count > 0
-              ? "bg-teal-50 text-teal-700 border-teal-200"
-              : "bg-slate-100 text-slate-500 border-slate-200";
-            const contentHtml = count > 0
-              ? items.map((item) => renderRaporCard(item, true)).join("")
-              : `<p class="text-xs text-slate-500 py-2">Belum ada rapor yang diunggah untuk ${escapeHtml(studentName)}.</p>`;
-
-            return `
-              <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-                <button
-                  type="button"
-                  data-toggle-student="${escapeAttr(studentName)}"
-                  class="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-slate-50"
-                >
-                  <div class="flex items-center gap-3">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white">
-                      ${escapeHtml(studentName.charAt(0).toUpperCase())}
-                    </span>
-                    <span class="text-sm font-bold text-slate-900">${escapeHtml(studentName)}</span>
-                  </div>
-                  <div class="flex items-center gap-2.5">
-                    <span class="rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badgeClass}">
-                      ${count} Rapor
-                    </span>
-                    <svg class="h-4 w-4 text-slate-400 transition-transform duration-200" data-chevron="${escapeAttr(studentName)}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </div>
-                </button>
-                <div data-student-panel="${escapeAttr(studentName)}" class="hidden border-t border-slate-100 bg-slate-50/70 p-4 space-y-3">
-                  ${contentHtml}
-                </div>
-              </div>
-            `;
-          })
-          .join("");
-
-        document.querySelectorAll("[data-toggle-student]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const name = btn.dataset.toggleStudent;
-            const panel = document.querySelector(`[data-student-panel="${CSS.escape(name)}"]`);
-            const chevron = document.querySelector(`[data-chevron="${CSS.escape(name)}"]`);
-            if (panel) {
-              panel.classList.toggle("hidden");
-              if (chevron) chevron.classList.toggle("rotate-180");
-            }
-          });
-        });
-
-        attachCardEvents(allItems);
-      } catch (err) {
-        console.error(err);
-        container.innerHTML = `<div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Gagal memuat daftar rapor.</div>`;
+      setEditingReportId(null);
+      setReportForm({
+        patient_id: targetPatientId,
+        tanggal_terapi: reportForm.tanggal_terapi,
+        jenis_layanan: reportForm.jenis_layanan,
+        laporan_terapi: ''
+      });
+      if (selectedPatient && selectedPatient.id === targetPatientId) {
+        await fetchRecords(targetPatientId);
+        setSelectedDateFilter(reportForm.tanggal_terapi);
       }
+    } catch (err) {
+      alert('Gagal menyimpan laporan: ' + err.message);
     }
+  };
 
-    async function loadStudentRaporList(studentId) {
-      const container = document.getElementById("student-rapor-list");
-      container.innerHTML = `<p class="text-sm text-slate-500 py-4">Memuat rapor ${escapeHtml(studentId)}...</p>`;
+  const handleEditReportClick = (r) => {
+    setReportForm({
+      patient_id: selectedPatient?.id || '',
+      tanggal_terapi: r.tanggal_terapi || todayStr,
+      jenis_layanan: r.jenis_layanan || 'Terapi Wicara',
+      laporan_terapi: r.laporan_terapi || ''
+    });
+    setEditingReportId(r.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
-      try {
-        const q = query(raporCollection, where("studentId", "==", studentId));
-        const snap = await getDocs(q);
+  const handleVoidReport = async (recordId) => {
+    if (!selectedPatient) return;
+    const alasan = window.prompt('Masukkan alasan pembatalan laporan (sesuai standar audit medis):');
+    if (!alasan) return;
+    try {
+      await updateDoc(doc(db, 'patients', selectedPatient.id, 'medical_records', recordId), {
+        status: 'dibatalkan',
+        void_reason: alasan,
+        void_by: userData?.nama || user.email,
+        void_at: serverTimestamp()
+      });
+      fetchRecords(selectedPatient.id);
+    } catch (err) {
+      alert('Gagal membatalkan laporan: ' + err.message);
+    }
+  };
 
-        const items = [];
-        snap.forEach((docSnap) => {
-          const data = docSnap.data();
-          if (data.studentId === studentId) {
-            items.push({ id: docSnap.id, ...data });
-          }
-        });
+  const handleDeleteRecordPermanent = async (recordId) => {
+    if (!selectedPatient) return;
+    if (!window.confirm('Yakin ingin menghapus permanen catatan terapi ini? Data tidak dapat dikembalikan.')) return;
+    try {
+      await deleteDoc(doc(db, 'patients', selectedPatient.id, 'medical_records', recordId));
+      fetchRecords(selectedPatient.id);
+    } catch (err) {
+      alert('Gagal menghapus catatan: ' + err.message);
+    }
+  };
 
-        items.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+  const filteredPatients = patients.filter((p) => {
+    const q = searchPatient.toLowerCase();
+    return (
+      (p.nama_anak || '').toLowerCase().includes(q) ||
+      (p.nomor_rm || '').toLowerCase().includes(q) ||
+      (p.nama_orang_tua || '').toLowerCase().includes(q)
+    );
+  });
 
-        if (items.length === 0) {
-          container.innerHTML = `
-            <div class="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-              <p class="text-base font-semibold text-slate-800">Rapor Semester 1 belum diunggah oleh guru.</p>
-              <p class="mt-1 text-sm text-slate-500">Data yang tampil khusus untuk akun <span class="font-medium text-teal-700">${escapeHtml(studentId)}</span>.</p>
+  const filteredRecordsByDate = selectedDateFilter
+    ? records.filter((r) => r.tanggal_terapi === selectedDateFilter)
+    : records;
+
+  const filteredSchedules = scheduleDateFilter
+    ? schedules.filter((s) => s.tanggal === scheduleDateFilter)
+    : schedules;
+
+  const filteredParentRecords = parentDateFilter
+    ? parentRecords.filter((r) => r.tanggal_terapi === parentDateFilter)
+    : parentRecords;
+
+  const displayServices = services.length > 0 ? services : DEFAULT_LAYANAN;
+  const displayTeam = teamMembers.length > 0 ? teamMembers : DEFAULT_TEAM;
+
+  // ================= TAMPILAN PORTAL ORANG TUA =================
+  if (view === 'parent') {
+    if (!parentPatient) {
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-rose-50 via-white to-amber-50 flex items-center justify-center p-4">
+          <div className="bg-white p-6 md:p-8 rounded-2xl shadow-lg w-full max-w-md border border-rose-100">
+            <button onClick={() => setView('public')} className="text-sm text-slate-500 hover:text-rose-600 flex items-center gap-1 mb-4">
+              <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
+            </button>
+            <div className="flex items-center gap-2 mb-2">
+              <UserCheck className="w-6 h-6 text-rose-500" />
+              <h2 className="text-xl font-bold text-slate-800">Portal Orang Tua Kreasi Center</h2>
             </div>
-          `;
-          return;
-        }
+            <p className="text-xs text-slate-500 mb-6">
+              Masukkan Nomor Rekam Medis (No. RM) dan Tanggal Lahir anak untuk melihat laporan perkembangan terapi.
+            </p>
 
-        container.innerHTML = items.map((item) => renderRaporCard(item, false)).join("");
-        attachCardEvents(items);
-      } catch (err) {
-        console.error(err);
-        container.innerHTML = `<div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Gagal memuat data rapor anak.</div>`;
-      }
+            {parentError && <p className="bg-rose-50 text-rose-600 text-xs p-3 rounded-lg mb-4">{parentError}</p>}
+
+            <form onSubmit={handleParentLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Nomor Rekam Medis (No. RM)</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: KTC-001"
+                  value={parentForm.nomor_rm}
+                  onChange={(e) => setParentForm({ ...parentForm, nomor_rm: e.target.value })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Tanggal Lahir Anak</label>
+                <input
+                  type="date"
+                  required
+                  value={parentForm.tanggal_lahir}
+                  onChange={(e) => setParentForm({ ...parentForm, tanggal_lahir: e.target.value })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={parentLoading}
+                className="w-full bg-rose-500 hover:bg-rose-600 text-white font-semibold py-2.5 rounded-xl text-sm disabled:opacity-50 transition"
+              >
+                {parentLoading ? 'Mencari Data...' : 'Lihat Laporan Terapi'}
+              </button>
+            </form>
+          </div>
+        </div>
+      );
     }
 
-    function renderRaporCard(item, isTeacher) {
-      const formattedDate = item.createdAt
-        ? new Date(item.createdAt).toLocaleString("id-ID", {
-            dateStyle: "medium",
-            timeStyle: "short"
-          })
-        : "-";
-
-      return `
-        <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-teal-300">
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <nav className="bg-white text-slate-800 px-4 py-3 flex justify-between items-center sticky top-0 z-40 shadow-sm border-b border-rose-100">
+          <div className="flex items-center gap-2.5">
+            <img src="/logo-ktc.png" alt="Logo Kreasi Center" className="w-8 h-8 object-contain" />
             <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-center rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-700 border border-teal-100">
-                  ${escapeHtml(item.studentName || item.studentId)}
-                </span>
-                <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 border border-amber-100">
-                  ${escapeHtml(item.semester || "Semester 1")}
-                </span>
-              </div>
-              <h4 class="mt-2 text-sm font-semibold text-slate-900">${escapeHtml(item.fileName || "File Rapor")}</h4>
-              <p class="mt-1 text-xs text-slate-500">Diunggah: ${escapeHtml(formattedDate)}</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button type="button" data-preview-id="${item.id}" class="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                Lihat
-              </button>
-              ${
-                isTeacher
-                  ? `<a href="${item.fileDataUrl}" download="${escapeAttr(item.fileName || "rapor")}" class="rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 shadow-sm">Unduh</a>
-                     <button type="button" data-delete-id="${item.id}" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">Hapus</button>`
-                  : ""
-              }
+              <h1 className="font-bold text-base text-slate-800">Portal Orang Tua Kreasi Center</h1>
+              <p className="text-xs text-slate-500">{parentPatient.nama_anak} ({parentPatient.nomor_rm})</p>
             </div>
           </div>
-        </div>
-      `;
-    }
+          <button onClick={handleParentLogout} className="flex items-center gap-1 text-xs bg-rose-50 text-rose-600 hover:bg-rose-100 px-3 py-1.5 rounded-lg font-medium">
+            <LogOut className="w-4 h-4" /> Keluar
+          </button>
+        </nav>
 
-    function attachCardEvents(items) {
-      const mapById = new Map(items.map((it) => [it.id, it]));
-
-      document.querySelectorAll("[data-preview-id]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const item = mapById.get(btn.dataset.previewId);
-          if (item) openPreviewModal(item);
-        });
-      });
-
-      document.querySelectorAll("[data-delete-id]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const id = btn.dataset.deleteId;
-          const item = mapById.get(id);
-          if (!item) return;
-          const confirmed = confirm(`Hapus rapor "${item.fileName}" milik ${item.studentName}?`);
-          if (!confirmed) return;
-
-          try {
-            await deleteDoc(doc(db, "rapor_semester_1", id));
-            showAppAlert("Rapor berhasil dihapus.", "success");
-            await loadTeacherRaporList();
-          } catch (err) {
-            console.error(err);
-            showAppAlert("Gagal menghapus rapor.", "error");
-          }
-        });
-      });
-    }
-
-    function openPreviewModal(item) {
-      const modal = document.getElementById("preview-modal");
-      const title = document.getElementById("preview-title");
-      const body = document.getElementById("preview-body");
-
-      title.textContent = `${item.studentName} — ${item.fileName}`;
-
-      if (item.fileType === "application/pdf") {
-        body.innerHTML = `<iframe src="${item.fileDataUrl}" class="h-[70vh] w-full rounded-xl border border-slate-200"></iframe>`;
-      } else if (item.fileType && item.fileType.startsWith("image/")) {
-        body.innerHTML = `<img src="${item.fileDataUrl}" alt="${escapeAttr(item.fileName)}" class="mx-auto max-h-[70vh] rounded-xl object-contain" />`;
-      } else {
-        body.innerHTML = `<p class="text-sm text-slate-600">Pratinjau langsung tidak tersedia untuk tipe file ini.</p>`;
-      }
-
-      modal.classList.remove("hidden");
-    }
-
-    function closePreviewModal() {
-      const modal = document.getElementById("preview-modal");
-      document.getElementById("preview-body").innerHTML = "";
-      modal.classList.add("hidden");
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
-    }
-
-    function escapeAttr(str) {
-      return String(str ?? "").replace(/"/g, "&quot;");
-    }
-  </script>
-</head>
-<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
-  <div class="h-1.5 w-full bg-gradient-to-r from-purple-600 via-teal-500 via-amber-400 to-red-500"></div>
-
-  <div id="login-view" class="flex min-h-[calc(100vh-6px)] items-center justify-center p-4">
-    <div class="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-7 shadow-lg shadow-slate-200/50 sm:p-9">
-      <div class="mb-7 text-center">
-        <img
-          src="./logo-scd.png"
-          alt="Logo SCD - Smart Character Development"
-          onerror="this.style.display='none'"
-          class="mx-auto mb-4 h-16 w-auto object-contain"
-        />
-        <span class="inline-block rounded-full bg-teal-50 px-3.5 py-1 text-xs font-semibold text-teal-700 border border-teal-100">
-          Semester 1
-        </span>
-        <h1 class="mt-3 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-          Rapor Digital Perkembangan Anak
-        </h1>
-        <p class="mt-1.5 text-sm text-slate-500">
-          Smart Character Development (SCD)
-        </p>
-      </div>
-
-      <form id="login-form" class="space-y-4">
-        <div>
-          <label for="username" class="block text-sm font-semibold text-slate-700">Username</label>
-          <input
-            id="username"
-            type="text"
-            required
-            placeholder="Masukkan username"
-            class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
-          />
-        </div>
-
-        <div>
-          <label for="password" class="block text-sm font-semibold text-slate-700">Password</label>
-          <input
-            id="password"
-            type="password"
-            required
-            placeholder="Masukkan password"
-            class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
-          />
-        </div>
-
-        <p id="login-error" class="hidden rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"></p>
-
-        <button
-          type="submit"
-          class="mt-2 w-full rounded-xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700 active:scale-[0.99]"
-        >
-          Masuk
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <div id="dashboard-view" class="hidden min-h-[calc(100vh-6px)]">
-    <header class="border-b border-slate-200 bg-white/90 backdrop-blur">
-      <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-        <div class="flex items-center gap-3">
-          <img
-            src="./logo-scd.png"
-            alt="Logo SCD"
-            onerror="this.style.display='none'"
-            class="h-10 w-auto object-contain"
-          />
-          <div>
-            <h1 class="text-base font-bold text-slate-900 sm:text-lg">
-              Rapor Digital — Semester 1
-            </h1>
-            <p id="active-user-badge" class="text-xs font-semibold text-teal-600"></p>
-          </div>
-        </div>
-        <button
-          id="logout-btn"
-          type="button"
-          class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-        >
-          Keluar
-        </button>
-      </div>
-    </header>
-
-    <main class="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-      <div id="app-alert" class="hidden mb-5 rounded-xl px-4 py-3 text-sm font-medium"></div>
-
-      <section id="teacher-dashboard" class="hidden space-y-6">
-        <div class="grid gap-6 md:grid-cols-2">
-          <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-full bg-teal-500"></span>
-              <h2 class="text-base font-bold text-slate-900">Unggah File Rapor Anak</h2>
+        <div className="max-w-4xl mx-auto p-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 mb-4 space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono text-rose-600 font-bold">{parentPatient.nomor_rm}</span>
+              <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded">{parentPatient.jenis_kelamin || '-'}</span>
             </div>
-            <p class="mt-1 text-xs text-slate-500">
-              Pilih nama anak terlebih dahulu, lalu unggah file rapor Semester 1.
+            <h2 className="text-lg font-bold text-slate-800">{parentPatient.nama_anak}</h2>
+            <p className="text-xs text-slate-500">
+              Tanggal Lahir: {parentPatient.tanggal_lahir || '-'} • Orang Tua/Wali: {parentPatient.nama_orang_tua}
             </p>
+          </div>
 
-            <form id="upload-form" class="mt-5 space-y-4">
-              <div>
-                <label for="student-select" class="block text-sm font-semibold text-slate-700">
-                  1. Pilih Nama Anak
-                </label>
-                <select
-                  id="student-select"
-                  required
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
-                >
-                  <option value="">-- Pilih Nama Anak --</option>
-                </select>
+          {parentPatient.asesmen_awal && (
+            <div className="bg-white p-4 rounded-xl border border-slate-200 mb-6">
+              <h3 className="font-bold text-sm text-slate-800 flex items-center gap-1.5 mb-2">
+                <ClipboardList className="w-4 h-4 text-rose-500" /> Ringkasan Asesmen Awal
+              </h3>
+              <div className="text-xs text-slate-600 space-y-1">
+                <p><b>Keluhan Utama:</b> {parentPatient.asesmen_awal.keluhan_utama || '-'}</p>
+                <p><b>Fokus Program Awal:</b> {parentPatient.asesmen_awal.diagnosa_awal || '-'}</p>
               </div>
+            </div>
+          )}
 
+          {/* Data Laporan Evaluasi Anak (Hanya Lihat, Tanpa Download) */}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 mb-6">
+            <div className="flex items-center justify-between border-b pb-3 mb-3">
               <div>
-                <label for="rapor-file" class="block text-sm font-semibold text-slate-700">
-                  2. Pilih File Rapor (PDF, JPG, PNG)
-                </label>
-                <input
-                  id="rapor-file"
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.webp"
-                  required
-                  class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-teal-700"
-                />
-                <p id="file-info" class="mt-1.5 text-xs text-slate-500">
-                  Belum ada file dipilih (PDF, JPG, PNG — maks. 750 KB)
-                </p>
+                <h3 className="font-bold text-sm text-slate-800 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-rose-500" /> Data Laporan Evaluasi Anak
+                </h3>
+                <p className="text-xs text-slate-500">Dokumen evaluasi hanya dapat dilihat langsung di portal (tidak dapat diunduh)</p>
               </div>
+            </div>
 
-              <button
-                id="upload-submit-btn"
-                type="submit"
-                class="w-full rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"
+            {parentEvaluations.length === 0 ? (
+              <p className="text-xs text-slate-500 py-3 text-center">Belum ada file laporan evaluasi untuk anak ini.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {parentEvaluations.map((ev) => (
+                  <div key={ev.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-wrap justify-between items-center gap-2 text-xs">
+                    <div>
+                      <h4 className="font-bold text-slate-800">{ev.judul}</h4>
+                      <p className="text-slate-500 mt-0.5">
+                        Tanggal: <b>{formatTanggalIndo(ev.tanggal_evaluasi)}</b> • Terapis: {ev.uploaded_by || '-'}
+                      </p>
+                      {ev.catatan_terapis && (
+                        <p className="text-slate-600 mt-1">{ev.catatan_terapis}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveEvalPreview(ev)}
+                      className="inline-flex items-center gap-1.5 bg-rose-500 hover:bg-rose-600 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition"
+                    >
+                      <Eye className="w-3.5 h-3.5" /> Lihat File
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {activeEvalPreview && (
+              <div
+                onContextMenu={(e) => e.preventDefault()}
+                className="mt-4 p-4 rounded-xl border-2 border-rose-200 bg-white space-y-3 select-none"
               >
-                Unggah Rapor
-              </button>
-            </form>
+                <div className="flex justify-between items-center border-b pb-2">
+                  <div>
+                    <h4 className="font-bold text-sm text-slate-800">{activeEvalPreview.judul}</h4>
+                    <p className="text-[11px] text-slate-500">Mode Baca Saja • Unduhan Dinonaktifkan</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveEvalPreview(null)}
+                    className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {(activeEvalPreview.file_type || '').includes('pdf') || (activeEvalPreview.file_data || '').startsWith('data:application/pdf') ? (
+                  <iframe
+                    src={`${activeEvalPreview.file_data}#toolbar=0&navpanes=0&scrollbar=1`}
+                    title={activeEvalPreview.judul}
+                    className="w-full h-96 rounded-lg border bg-slate-100"
+                  />
+                ) : (
+                  <div className="flex justify-center bg-slate-100 p-3 rounded-lg border">
+                    <img
+                      src={activeEvalPreview.file_data}
+                      alt={activeEvalPreview.judul}
+                      draggable="false"
+                      className="max-h-96 object-contain rounded"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
-          <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>
-              <h2 class="text-base font-bold text-slate-900">Foto Profil Anak</h2>
-            </div>
-            <p class="mt-1 text-xs text-slate-500">
-              Atur, ubah, atau hapus foto anak yang tampil di akun orang tua/murid.
-            </p>
-
-            <form id="photo-form" class="mt-5 space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3 mb-4">
               <div>
-                <label for="photo-student-select" class="block text-sm font-semibold text-slate-700">
-                  1. Pilih Nama Anak
-                </label>
-                <select
-                  id="photo-student-select"
-                  required
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
-                >
-                  <option value="">-- Pilih Nama Anak --</option>
-                </select>
+                <h3 className="font-bold text-sm text-slate-800">
+                  Laporan Terapi: {parentPatient.nama_anak}
+                </h3>
+                <p className="text-xs text-slate-500">Pilih tanggal terapi untuk membaca laporan</p>
               </div>
 
-              <div id="teacher-photo-preview-box" class="hidden flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div class="flex items-center gap-3">
-                  <img id="teacher-photo-preview" src="" alt="Preview Foto Anak" class="h-14 w-14 rounded-full object-cover border border-slate-300" />
-                  <span class="text-xs font-medium text-slate-600">Pratinjau Foto Anak</span>
+              {parentRecords.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={parentDateFilter}
+                    onChange={(e) => setParentDateFilter(e.target.value)}
+                    className="border border-rose-200 bg-rose-50/40 text-slate-800 font-medium text-xs rounded-lg px-2.5 py-1.5 focus:outline-none"
+                  />
+                  {parentDateFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setParentDateFilter('')}
+                      className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg font-medium"
+                    >
+                      Semua
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {parentRecords.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">Belum ada laporan terapi yang tersedia.</p>
+            ) : filteredParentRecords.length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">Tidak ada laporan pada tanggal tersebut.</p>
+            ) : (
+              <div className="space-y-3">
+                {filteredParentRecords.map((r) => (
+                  <div key={r.id} className="p-4 rounded-xl border border-slate-200 bg-amber-50/20 text-xs space-y-2">
+                    <div className="border-b border-slate-200 pb-2">
+                      <span className="font-bold text-sm text-rose-600 block">{r.jenis_layanan}</span>
+                      <span className="text-slate-500 flex items-center gap-1 mt-0.5">
+                        <Calendar className="w-3 h-3" /> Tanggal Terapi: <b>{formatTanggalIndo(r.tanggal_terapi)}</b> • Terapis: {r.nama_staff}
+                      </span>
+                    </div>
+                    <div className="text-slate-700 whitespace-pre-line leading-relaxed text-xs sm:text-sm">
+                      {r.laporan_terapi}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ================= TAMPILAN LOGIN STAF =================
+  if (view === 'login') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-rose-50 via-white to-amber-50 flex items-center justify-center p-4">
+        <div className="bg-white p-6 md:p-8 rounded-2xl shadow-lg w-full max-w-md border border-rose-100">
+          <button onClick={() => setView('public')} className="text-sm text-slate-500 hover:text-rose-600 flex items-center gap-1 mb-4">
+            <ArrowLeft className="w-4 h-4" /> Kembali ke Beranda
+          </button>
+          <div className="flex items-center gap-2 mb-6">
+            <Lock className="w-6 h-6 text-rose-500" />
+            <h2 className="text-xl font-bold text-slate-800">Login Portal Staf Kreasi Center</h2>
+          </div>
+
+          {loginError && <p className="bg-rose-50 text-rose-600 text-xs p-3 rounded-lg mb-4">{loginError}</p>}
+
+          <button
+            onClick={handleGoogleLogin}
+            className="w-full border border-slate-300 hover:bg-slate-50 font-medium py-2.5 rounded-xl text-sm mb-4 flex items-center justify-center gap-2"
+          >
+            Masuk dengan Google
+          </button>
+
+          <div className="text-center text-xs text-slate-400 mb-4">atau dengan Email</div>
+
+          <form onSubmit={handleEmailLogin} className="space-y-3">
+            <input
+              type="email"
+              required
+              placeholder="Email Staf"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500"
+            />
+            <input
+              type="password"
+              required
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500"
+            />
+            <button type="submit" className="w-full bg-rose-500 hover:bg-rose-600 text-white font-semibold py-2.5 rounded-xl text-sm transition">
+              Masuk
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // ================= TAMPILAN PORTAL INTERNAL & REKAM MEDIS =================
+  if (view === 'portal' && user) {
+    if (!userData || !userData.aktif) {
+      return (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+          <div className="bg-white p-6 rounded-2xl shadow max-w-md w-full text-center border">
+            <h2 className="font-bold text-lg text-slate-800 mb-2">Akun Belum Terdaftar Sebagai Staf</h2>
+            <p className="text-xs text-slate-600 mb-4">
+              Daftarkan UID berikut di koleksi <b>users</b> Firestore agar bisa mengakses Rekam Medis:
+            </p>
+            <div className="bg-slate-100 p-2 rounded text-xs font-mono break-all mb-4 select-all">
+              {user.uid}
+            </div>
+            <button onClick={handleLogout} className="bg-rose-500 text-white px-4 py-2 rounded-lg text-sm">
+              Keluar
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const previewCalc = hitungTotalTagihan(
+      invoiceForm.tarif_per_sesi,
+      invoiceForm.jumlah_sesi,
+      invoiceForm.diskon_persen,
+      invoiceForm.paket
+    );
+
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <nav className="bg-white text-slate-800 px-4 py-3 flex justify-between items-center sticky top-0 z-40 shadow-sm border-b border-rose-100 print:hidden">
+          <div className="flex items-center gap-2.5">
+            <img src="/logo-ktc.png" alt="Logo Kreasi Center" className="w-8 h-8 object-contain" />
+            <div>
+              <h1 className="font-bold text-base text-slate-800">Portal Klinis Kreasi Center</h1>
+              <p className="text-xs text-slate-500">{userData.nama} ({userData.role})</p>
+            </div>
+          </div>
+          <button onClick={handleLogout} className="flex items-center gap-1 text-xs bg-rose-50 text-rose-600 hover:bg-rose-100 px-3 py-1.5 rounded-lg font-medium">
+            <LogOut className="w-4 h-4" /> Keluar
+          </button>
+        </nav>
+
+        <div className="max-w-5xl mx-auto p-4">
+          <div className="flex flex-wrap gap-2 mb-6 print:hidden">
+            {isAdmin && (
+              <button
+                onClick={() => { setTab('bookings'); setSelectedPatient(null); }}
+                className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 ${tab === 'bookings' ? 'bg-rose-500 text-white' : 'bg-white text-slate-600 border'}`}
+              >
+                <FileText className="w-4 h-4" /> Pendaftar Baru ({bookings.length})
+              </button>
+            )}
+            <button
+              onClick={() => { setTab('schedules'); setSelectedPatient(null); }}
+              className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 ${tab === 'schedules' ? 'bg-rose-500 text-white' : 'bg-white text-slate-600 border'}`}
+            >
+              <CalendarDays className="w-4 h-4" /> Jadwal Terapi ({schedules.length})
+            </button>
+            <button
+              onClick={() => setTab('patients')}
+              className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 ${tab === 'patients' ? 'bg-rose-500 text-white' : 'bg-white text-slate-600 border'}`}
+            >
+              <Users className="w-4 h-4" /> Data Pasien & RME ({patients.length})
+            </button>
+            {isAdmin && (
+              <button
+                onClick={() => { setTab('invoices'); setSelectedPatient(null); }}
+                className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 ${tab === 'invoices' ? 'bg-rose-500 text-white' : 'bg-white text-slate-600 border'}`}
+              >
+                <Receipt className="w-4 h-4" /> Tagihan ({invoices.length})
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                onClick={() => { setTab('cms'); setSelectedPatient(null); }}
+                className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 ${tab === 'cms' ? 'bg-rose-500 text-white' : 'bg-white text-slate-600 border'}`}
+              >
+                <LayoutDashboard className="w-4 h-4" /> Kelola Beranda
+              </button>
+            )}
+          </div>
+
+          {isAdmin && tab === 'bookings' && (
+            <div className="space-y-3">
+              {bookings.length === 0 && <p className="text-sm text-slate-500">Belum ada pendaftar baru.</p>}
+              {bookings.map((b) => {
+                const statusNow = b.status || 'menunggu';
+                const statusColor =
+                  statusNow === 'dijadwalkan'
+                    ? 'bg-green-100 text-green-700'
+                    : statusNow === 'dihubungi'
+                    ? 'bg-blue-100 text-blue-700'
+                    : 'bg-amber-100 text-amber-800';
+                const waText = `Halo Bapak/Ibu ${b.nama_orang_tua}, kami dari Admin Kreasi Center ingin mengonfirmasi pendaftaran asesmen untuk ananda ${b.nama_anak} (${b.layanan_dipilih}). Kapan waktu yang nyaman untuk kami jadwalkan sesi?`;
+
+                return (
+                  <div key={b.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                    <div className="flex flex-wrap justify-between items-start gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-slate-800">{b.nama_anak} ({b.usia_anak})</h3>
+                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${statusColor}`}>
+                            {statusNow}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          Orang Tua: {b.nama_orang_tua} • WA: {b.nomor_wa} • {formatTanggal(b.created_at)}
+                        </p>
+                      </div>
+                      <span className="text-xs bg-rose-50 text-rose-700 font-medium px-2.5 py-1 rounded-full">
+                        {b.layanan_dipilih}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                      <b>Keluhan:</b> {b.keluhan_awal}
+                    </p>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={formatWA(b.nomor_wa, waText)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" /> Chat WA
+                        </a>
+
+                        <select
+                          value={statusNow}
+                          onChange={(e) => handleUpdateBookingStatus(b.id, e.target.value)}
+                          className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-700 font-medium focus:outline-none focus:border-rose-500"
+                        >
+                          <option value="menunggu">Status: Menunggu</option>
+                          <option value="dihubungi">Status: Sudah Dihubungi</option>
+                          <option value="dijadwalkan">Status: Dijadwalkan</option>
+                        </select>
+
+                        <button
+                          onClick={() => handleConvertBookingToPatient(b)}
+                          className="inline-flex items-center gap-1.5 bg-rose-500 hover:bg-rose-600 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" /> Jadikan Pasien
+                        </button>
+                      </div>
+
+                      <button
+                        onClick={() => handleDeleteBooking(b.id, b.nama_anak)}
+                        title="Hapus Pendaftar"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* TAB TAGIHAN OTOMATIS (ADMIN) */}
+          {isAdmin && tab === 'invoices' && (
+            <div>
+              <div className="flex justify-between items-center mb-4">
+                <div>
+                  <h2 className="font-bold text-base text-slate-800">Kirim Tagihan Otomatis</h2>
+                  <p className="text-xs text-slate-500">Buat tagihan paket/sesi dan kirim rincian langsung ke WhatsApp orang tua</p>
                 </div>
                 <button
-                  id="delete-photo-btn"
-                  type="button"
-                  class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                  onClick={() => {
+                    setShowInvoiceForm(!showInvoiceForm);
+                    setInvoiceForm({
+                      patient_id: patients[0]?.id || '',
+                      paket: 'Promo Bayar 8x (Diskon 50% 1x)',
+                      tarif_per_sesi: '150000',
+                      jumlah_sesi: '8',
+                      diskon_persen: '50',
+                      jatuh_tempo: todayStr,
+                      catatan: ''
+                    });
+                  }}
+                  className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-1 shrink-0"
                 >
-                  Hapus Foto
+                  <Plus className="w-4 h-4" /> Buat Tagihan
                 </button>
               </div>
 
-              <div>
-                <label for="student-photo-input" class="block text-sm font-semibold text-slate-700">
-                  2. Pilih Foto Baru (JPG / PNG)
-                </label>
-                <input
-                  id="student-photo-input"
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp"
-                  required
-                  class="mt-1.5 block w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-amber-500 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-amber-600"
-                />
-                <p id="photo-info" class="mt-1.5 text-xs text-slate-500">
-                  Format JPG/PNG — maks. 500 KB
-                </p>
+              {showInvoiceForm && (
+                <form onSubmit={handleCreateInvoice} className="bg-white p-4 rounded-xl border border-rose-200 shadow-sm mb-5 space-y-3">
+                  <div className="flex justify-between items-center">
+                    <h3 className="font-bold text-sm text-slate-800">Form Tagihan Baru</h3>
+                    <button type="button" onClick={() => setShowInvoiceForm(false)} className="text-slate-400 hover:text-slate-600">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Pilih Pasien</label>
+                      <select
+                        required
+                        value={invoiceForm.patient_id}
+                        onChange={(e) => setInvoiceForm({ ...invoiceForm, patient_id: e.target.value })}
+                        className="w-full border p-2 rounded text-sm bg-white"
+                      >
+                        <option value="">-- Pilih Pasien --</option>
+                        {patients.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.nama_anak} ({p.nomor_rm}) - Ortu: {p.nama_orang_tua}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Jenis Paket / Tagihan</label>
+                      <select
+                        value={invoiceForm.paket}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setInvoiceForm({
+                            ...invoiceForm,
+                            paket: val,
+                            jumlah_sesi: val.includes('8x') ? '8' : invoiceForm.jumlah_sesi,
+                            diskon_persen: val.includes('8x') ? '50' : '0'
+                          });
+                        }}
+                        className="w-full border p-2 rounded text-sm bg-white"
+                      >
+                        <option value="Promo Bayar 8x (Diskon 50% 1x)">Promo Bayar 8x (Diskon 50% 1x)</option>
+                        <option value="Sesi Terapi Reguler">Sesi Terapi Reguler</option>
+                        <option value="Sesi Asesmen Awal">Sesi Asesmen Awal</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Tarif per Sesi (Rp)</label>
+                      <input
+                        type="number"
+                        required
+                        min="0"
+                        value={invoiceForm.tarif_per_sesi}
+                        onChange={(e) => setInvoiceForm({ ...invoiceForm, tarif_per_sesi: e.target.value })}
+                        className="w-full border p-2 rounded text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Jumlah Sesi</label>
+                      <input
+                        type="number"
+                        required
+                        min="1"
+                        value={invoiceForm.jumlah_sesi}
+                        onChange={(e) => setInvoiceForm({ ...invoiceForm, jumlah_sesi: e.target.value })}
+                        className="w-full border p-2 rounded text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Tanggal Jatuh Tempo</label>
+                      <input
+                        type="date"
+                        required
+                        value={invoiceForm.jatuh_tempo}
+                        onChange={(e) => setInvoiceForm({ ...invoiceForm, jatuh_tempo: e.target.value })}
+                        className="w-full border p-2 rounded text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Catatan Pembayaran (Opsional)</label>
+                      <input
+                        type="text"
+                        placeholder="Misal: Transfer a.n. Kreasi Center"
+                        value={invoiceForm.catatan}
+                        onChange={(e) => setInvoiceForm({ ...invoiceForm, catatan: e.target.value })}
+                        className="w-full border p-2 rounded text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-200 text-xs space-y-1">
+                    <div className="flex justify-between">
+                      <span>Subtotal ({invoiceForm.jumlah_sesi || 1} sesi):</span>
+                      <b>{formatRupiah(previewCalc.subtotal)}</b>
+                    </div>
+                    {previewCalc.potongan > 0 && (
+                      <div className="flex justify-between text-rose-600">
+                        <span>Potongan Promo:</span>
+                        <b>-{formatRupiah(previewCalc.potongan)}</b>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-amber-200 pt-1">
+                      <span>Total Tagihan:</span>
+                      <span>{formatRupiah(previewCalc.total)}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button type="submit" className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                      Simpan Tagihan
+                    </button>
+                    <button type="button" onClick={() => setShowInvoiceForm(false)} className="bg-slate-100 text-slate-600 px-4 py-2 rounded-lg text-sm">
+                      Batal
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-3">
+                {invoices.length === 0 ? (
+                  <p className="text-sm text-slate-500 text-center py-8 bg-white rounded-xl border">Belum ada tagihan tercatat.</p>
+                ) : (
+                  invoices.map((inv) => {
+                    const isPaid = inv.status === 'lunas';
+                    const waInvoice = [
+                      `Assalamu'alaikum Bapak/Ibu ${inv.nama_orang_tua || ''}, ☺️`,
+                      '',
+                      'Informasi tagihan dari *Kreasi Center*:',
+                      `🧒 *Ananda:* ${inv.nama_anak} (${inv.nomor_rm})`,
+                      `📦 *Paket:* ${inv.paket}`,
+                      `🔢 *Rincian:* ${inv.jumlah_sesi} sesi x ${formatRupiah(inv.tarif_per_sesi)}`,
+                      ...(inv.potongan > 0 ? [`🎁 *Potongan Promo:* -${formatRupiah(inv.potongan)}`] : []),
+                      `💰 *Total Tagihan:* *${formatRupiah(inv.total)}*`,
+                      `📅 *Jatuh Tempo:* ${formatTanggalIndo(inv.jatuh_tempo)}`,
+                      ...(inv.catatan ? [`📝 *Catatan:* ${inv.catatan}`] : []),
+                      '',
+                      'Mohon konfirmasi bukti transfer jika sudah melakukan pembayaran. Terima kasih 🙏🏼'
+                    ].join('\n');
+
+                    return (
+                      <div key={inv.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                        <div className="flex flex-wrap justify-between items-start gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="font-bold text-slate-800">{inv.nama_anak}</h3>
+                              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${isPaid ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800'}`}>
+                                {isPaid ? 'Lunas' : 'Belum Lunas'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-0.5">
+                              Ortu: {inv.nama_orang_tua} • WA: {inv.kontak_wa} • Jatuh Tempo: {formatTanggalIndo(inv.jatuh_tempo)}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {inv.paket} ({inv.jumlah_sesi} sesi)
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-sm font-bold text-rose-600 block">{formatRupiah(inv.total)}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {inv.kontak_wa && (
+                              <a
+                                href={formatWA(inv.kontak_wa, waInvoice)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" /> Kirim Tagihan WA
+                              </a>
+                            )}
+
+                            <select
+                              value={inv.status || 'belum_lunas'}
+                              onChange={(e) => handleUpdateInvoiceStatus(inv.id, e.target.value)}
+                              className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-700 font-medium focus:outline-none focus:border-rose-500"
+                            >
+                              <option value="belum_lunas">Status: Belum Lunas</option>
+                              <option value="lunas">Status: Lunas</option>
+                            </select>
+                          </div>
+
+                          <button
+                            onClick={() => handleDeleteInvoice(inv.id, inv.nama_anak)}
+                            title="Hapus Tagihan"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB JADWAL TERAPI */}
+          {tab === 'schedules' && (
+            <div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={scheduleDateFilter}
+                    onChange={(e) => setScheduleDateFilter(e.target.value)}
+                    className="border border-rose-200 bg-white text-slate-800 font-medium text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-rose-500"
+                  />
+                  {scheduleDateFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setScheduleDateFilter('')}
+                      className="text-xs bg-white border hover:bg-slate-100 text-slate-700 px-3 py-2 rounded-lg font-medium"
+                    >
+                      Tampilkan Semua
+                    </button>
+                  )}
+                </div>
+
+                {isAdmin && (
+                  <button
+                    onClick={() => {
+                      setShowScheduleForm(!showScheduleForm);
+                      setEditingScheduleId(null);
+                      setScheduleForm({
+                        patient_id: patients[0]?.id || '',
+                        tanggal: scheduleDateFilter || todayStr,
+                        jam: '09:00',
+                        jenis_layanan: 'Terapi Wicara',
+                        nama_terapis: '',
+                        catatan: ''
+                      });
+                    }}
+                    className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-4 h-4" /> Buat Jadwal Terapi
+                  </button>
+                )}
               </div>
 
-              <button
-                id="photo-submit-btn"
-                type="submit"
-                class="w-full rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-600"
-              >
-                Simpan Foto Anak
-              </button>
-            </form>
-          </div>
+              {isAdmin && showScheduleForm && (
+                <form onSubmit={handleSaveSchedule} className="bg-white p-4 rounded-xl border border-rose-200 shadow-sm mb-5 space-y-3">
+                  <div className="flex justify-between items-center">
+                    <h3 className="font-bold text-sm text-slate-800">
+                      {editingScheduleId ? 'Edit Jadwal Terapi' : 'Buat Jadwal Terapi Baru'}
+                    </h3>
+                    <button type="button" onClick={() => setShowScheduleForm(false)} className="text-slate-400 hover:text-slate-600">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Pilih Pasien</label>
+                      <select
+                        required
+                        value={scheduleForm.patient_id}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, patient_id: e.target.value })}
+                        className="w-full border p-2 rounded text-sm bg-white"
+                      >
+                        <option value="">-- Pilih Pasien --</option>
+                        {patients.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.nama_anak} ({p.nomor_rm})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Jenis Layanan</label>
+                      <select
+                        value={scheduleForm.jenis_layanan}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, jenis_layanan: e.target.value })}
+                        className="w-full border p-2 rounded text-sm bg-white"
+                      >
+                        {DAFTAR_LAYANAN.map((lay) => (
+                          <option key={lay} value={lay}>{lay}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Tanggal Sesi</label>
+                      <input
+                        type="date"
+                        required
+                        value={scheduleForm.tanggal}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, tanggal: e.target.value })}
+                        className="w-full border p-2 rounded text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Jam Sesi</label>
+                      <input
+                        type="time"
+                        required
+                        value={scheduleForm.jam}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, jam: e.target.value })}
+                        className="w-full border p-2 rounded text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Nama Terapis / Psikolog</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Misal: Kak Sari / Bu Putri"
+                        value={scheduleForm.nama_terapis}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, nama_terapis: e.target.value })}
+                        className="w-full border p-2 rounded text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Catatan (Opsional)</label>
+                      <input
+                        type="text"
+                        placeholder="Misal: Ruang Sensori 1"
+                        value={scheduleForm.catatan}
+                        onChange={(e) => setScheduleForm({ ...scheduleForm, catatan: e.target.value })}
+                        className="w-full border p-2 rounded text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button type="submit" className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                      {editingScheduleId ? 'Simpan Perubahan' : 'Simpan Jadwal'}
+                    </button>
+                    <button type="button" onClick={() => setShowScheduleForm(false)} className="bg-slate-100 text-slate-600 px-4 py-2 rounded-lg text-sm">
+                      Batal
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-3">
+                {filteredSchedules.length === 0 ? (
+                  <p className="text-sm text-slate-500 text-center py-8 bg-white rounded-xl border">
+                    {scheduleDateFilter ? `Tidak ada jadwal terapi pada ${formatTanggalIndo(scheduleDateFilter)}.` : 'Belum ada jadwal terapi.'}
+                  </p>
+                ) : (
+                  filteredSchedules.map((s) => {
+                    const statusNow = s.status || 'terjadwal';
+                    const badgeColor =
+                      statusNow === 'selesai'
+                        ? 'bg-green-100 text-green-700'
+                        : statusNow === 'batal'
+                        ? 'bg-rose-100 text-rose-700'
+                        : 'bg-amber-100 text-amber-800';
+
+                    const hariIndo = (() => {
+                      if (!s.tanggal) return '';
+                      const [yy, mm, dd] = s.tanggal.split('-').map(Number);
+                      const dt = new Date(yy, (mm || 1) - 1, dd || 1);
+                      const namaHari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+                      return namaHari[dt.getDay()] || '';
+                    })();
+
+                    const tanggalLengkap = (() => {
+                      if (!s.tanggal || typeof s.tanggal !== 'string') return '-';
+                      const parts = s.tanggal.split('-');
+                      if (parts.length !== 3) return s.tanggal;
+                      const [y, m, d] = parts;
+                      const bulanPanjang = [
+                        'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+                        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+                      ];
+                      const idx = parseInt(m, 10) - 1;
+                      const tglFormatted =
+                        isNaN(idx) || idx < 0 || idx > 11
+                          ? s.tanggal
+                          : `${parseInt(d, 10)} ${bulanPanjang[idx]} ${y}`;
+                      return hariIndo ? `${hariIndo}, ${tglFormatted}` : tglFormatted;
+                    })();
+
+                    const waReminder = [
+                      `Assalamu'alaikum Bunda ${s.nama_anak} ☺️`,
+                      '',
+                      `Admin hendak mengirimkan jadwal Terapi Ananda ${s.nama_anak}, Pada :`,
+                      '',
+                      `🗓️ : *${tanggalLengkap}*`,
+                      '',
+                      `⏰ : *${s.jam} wib*`,
+                      '',
+                      '📍:  Kreasi Center',
+                      '',
+                      '*_LAYANAN TERAPI_*',
+                      `1. *${s.jenis_layanan} - ${s.nama_terapis}*`,
+                      ...(s.catatan ? ['', `📌 *Catatan:* ${s.catatan}`] : []),
+                      '',
+                      'Sekian informasi yang dapat kami sampaikan, semoga Ananda dan keluarga selalu diberi kesehatan. Terima kasih 🙏🏼',
+                      '',
+                      "Wassalamu'alaikum wr wb ☺️",
+                      '',
+                      '*_NOTE_*',
+                      'Dimohon untuk konfirmasi kehadiran 🙏🏼'
+                    ].join('\n');
+
+                    return (
+                      <div key={s.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                        <div className="flex flex-wrap justify-between items-start gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold bg-rose-50 text-rose-600 px-2 py-0.5 rounded">
+                                {s.jam} WIB
+                              </span>
+                              <span className="text-xs text-slate-500 font-medium">
+                                {formatTanggalIndo(s.tanggal)}
+                              </span>
+                              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${badgeColor}`}>
+                                {statusNow}
+                              </span>
+                            </div>
+                            <h4 className="font-bold text-slate-800 mt-1">
+                              {s.nama_anak} <span className="text-xs font-mono text-slate-400">({s.nomor_rm})</span>
+                            </h4>
+                            <p className="text-xs text-slate-600 mt-0.5">
+                              Layanan: <b>{s.jenis_layanan}</b> • Terapis: <b>{s.nama_terapis}</b>
+                            </p>
+                            {s.catatan && (
+                              <p className="text-xs text-slate-500 mt-0.5">Catatan: {s.catatan}</p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {s.kontak_wa && (
+                              <a
+                                href={formatWA(s.kontak_wa, waReminder)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" /> Ingatkan WA
+                              </a>
+                            )}
+
+                            <select
+                              value={statusNow}
+                              onChange={(e) => handleUpdateScheduleStatus(s.id, e.target.value)}
+                              className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-700 font-medium focus:outline-none focus:border-rose-500"
+                            >
+                              <option value="terjadwal">Status: Terjadwal</option>
+                              <option value="selesai">Status: Selesai</option>
+                              <option value="batal">Status: Batal</option>
+                            </select>
+                          </div>
+
+                          {isAdmin && (
+                            <div className="flex gap-1">
+                              <button
+                                onClick={() => {
+                                  setScheduleForm({
+                                    patient_id: s.patient_id,
+                                    tanggal: s.tanggal,
+                                    jam: s.jam,
+                                    jenis_layanan: s.jenis_layanan,
+                                    nama_terapis: s.nama_terapis,
+                                    catatan: s.catatan || ''
+                                  });
+                                  setEditingScheduleId(s.id);
+                                  setShowScheduleForm(true);
+                                }}
+                                title="Edit Jadwal"
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteSchedule(s.id, s.nama_anak)}
+                                title="Hapus Jadwal"
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB KELOLA BERANDA (ADMIN) */}
+          {isAdmin && tab === 'cms' && (
+            <div className="space-y-8">
+              {/* Bagian 1: Kelola Layanan */}
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h2 className="font-bold text-base text-slate-800 mb-1">Kelola Daftar Layanan</h2>
+                <p className="text-xs text-slate-500 mb-4">
+                  Tambahkan atau ubah layanan yang tampil di halaman depan. Jika kosong, sistem menampilkan daftar bawaan.
+                </p>
+
+                <form onSubmit={handleSaveService} className="space-y-3 bg-slate-50 p-4 rounded-xl border mb-5">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Nama Layanan</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Misal: Terapi Wicara"
+                        value={serviceForm.nama}
+                        onChange={(e) => setServiceForm({ ...serviceForm, nama: e.target.value })}
+                        className="w-full border p-2 rounded-lg text-sm bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Foto Layanan (Opsional)</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleServicePhotoChange}
+                        className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-rose-50 file:text-rose-600 hover:file:bg-rose-100"
+                      />
+                    </div>
+                  </div>
+                  {serviceForm.foto && (
+                    <div className="flex items-center gap-3">
+                      <img src={serviceForm.foto} alt="Preview" className="w-16 h-16 object-cover rounded-lg border" />
+                      <button
+                        type="button"
+                        onClick={() => setServiceForm({ ...serviceForm, foto: '' })}
+                        className="text-xs text-rose-600 hover:underline"
+                      >
+                        Hapus Foto
+                      </button>
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Deskripsi Singkat Layanan</label>
+                    <textarea
+                      required
+                      rows="2"
+                      placeholder="Jelaskan manfaat layanan ini untuk anak..."
+                      value={serviceForm.deskripsi}
+                      onChange={(e) => setServiceForm({ ...serviceForm, deskripsi: e.target.value })}
+                      className="w-full border p-2 rounded-lg text-sm bg-white"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={cmsLoading}
+                      className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
+                    >
+                      {cmsLoading ? 'Menyimpan...' : editingServiceId ? 'Simpan Perubahan' : 'Tambah Layanan'}
+                    </button>
+                    {editingServiceId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingServiceId(null);
+                          setServiceForm({ nama: '', deskripsi: '', foto: '' });
+                        }}
+                        className="bg-slate-200 text-slate-700 px-3 py-2 rounded-lg text-xs"
+                      >
+                        Batal
+                      </button>
+                    )}
+                  </div>
+                </form>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {services.map((s) => (
+                    <div key={s.id} className="p-3 rounded-xl border flex justify-between items-start gap-3 bg-white">
+                      <div className="flex gap-3 items-start">
+                        {s.foto ? (
+                          <img src={s.foto} alt={s.nama} className="w-12 h-12 rounded-lg object-cover shrink-0 border" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
+                            <ImageIcon className="w-5 h-5" />
+                          </div>
+                        )}
+                        <div>
+                          <h4 className="font-bold text-sm text-slate-800">{s.nama}</h4>
+                          <p className="text-xs text-slate-500 line-clamp-2">{s.deskripsi}</p>
+                        </div>
+                      </div>
+                      <div className="flex gap-1 shrink-0">
+                        <button
+                          onClick={() => {
+                            setServiceForm({ nama: s.nama, deskripsi: s.deskripsi, foto: s.foto || '' });
+                            setEditingServiceId(s.id);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteService(s.id, s.nama)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Bagian 2: Kelola Tim Klinis */}
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h2 className="font-bold text-base text-slate-800 mb-1">Kelola Profil Psikolog & Terapis</h2>
+                <p className="text-xs text-slate-500 mb-4">
+                  Tambahkan atau ubah profil tim yang tampil di halaman depan.
+                </p>
+
+                <form onSubmit={handleSaveTeam} className="space-y-3 bg-slate-50 p-4 rounded-xl border mb-5">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Nama Lengkap & Gelar</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Misal: Putri, M.Psi., Psikolog"
+                        value={teamForm.nama}
+                        onChange={(e) => setTeamForm({ ...teamForm, nama: e.target.value })}
+                        className="w-full border p-2 rounded-lg text-sm bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Foto Profil (Dari Galeri HP)</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleTeamPhotoChange}
+                        className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-rose-50 file:text-rose-600 hover:file:bg-rose-100"
+                      />
+                    </div>
+                  </div>
+                  {teamForm.foto && (
+                    <div className="flex items-center gap-3">
+                      <img src={teamForm.foto} alt="Preview" className="w-16 h-16 object-cover rounded-full border" />
+                      <button
+                        type="button"
+                        onClick={() => setTeamForm({ ...teamForm, foto: '' })}
+                        className="text-xs text-rose-600 hover:underline"
+                      >
+                        Hapus Foto
+                      </button>
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Profesi / Bidang Keahlian</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Misal: Psikolog Klinis Anak & Remaja"
+                      value={teamForm.profesi}
+                      onChange={(e) => setTeamForm({ ...teamForm, profesi: e.target.value })}
+                      className="w-full border p-2 rounded-lg text-sm bg-white"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={cmsLoading}
+                      className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
+                    >
+                      {cmsLoading ? 'Menyimpan...' : editingTeamId ? 'Simpan Perubahan' : 'Tambah Profil Tim'}
+                    </button>
+                    {editingTeamId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTeamId(null);
+                          setTeamForm({ nama: '', profesi: '', foto: '' });
+                        }}
+                        className="bg-slate-200 text-slate-700 px-3 py-2 rounded-lg text-xs"
+                      >
+                        Batal
+                      </button>
+                    )}
+                  </div>
+                </form>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {teamMembers.map((t) => (
+                    <div key={t.id} className="p-3 rounded-xl border flex justify-between items-start gap-3 bg-white">
+                      <div className="flex gap-3 items-center">
+                        {t.foto ? (
+                          <img src={t.foto} alt={t.nama} className="w-12 h-12 rounded-full object-cover shrink-0 border" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
+                            <Users className="w-5 h-5" />
+                          </div>
+                        )}
+                        <div>
+                          <h4 className="font-bold text-sm text-slate-800">{t.nama}</h4>
+                          <p className="text-xs text-slate-500">{t.profesi}</p>
+                        </div>
+                      </div>
+                      <div className="flex gap-1 shrink-0">
+                        <button
+                          onClick={() => {
+                            setTeamForm({ nama: t.nama, profesi: t.profesi, foto: t.foto || '' });
+                            setEditingTeamId(t.id);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteTeam(t.id, t.nama)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'patients' && !selectedPatient && (
+            <div>
+              <div className="flex flex-col sm:flex-row gap-3 mb-4">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Cari nama anak, No. RM, atau nama orang tua..."
+                    value={searchPatient}
+                    onChange={(e) => setSearchPatient(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+                {isAdmin && (
+                  <button
+                    onClick={() => {
+                      setShowAddPatient(!showAddPatient);
+                      setEditingPatientId(null);
+                      setNewPatient({
+                        nomor_rm: '',
+                        nama_anak: '',
+                        jenis_kelamin: 'Laki-laki',
+                        tanggal_lahir: '',
+                        alamat: '',
+                        nama_orang_tua: '',
+                        kontak_wa: '',
+                        kontak_darurat: '',
+                        alergi_medis: ''
+                      });
+                    }}
+                    className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-4 h-4" /> Tambah Pasien Baru
+                  </button>
+                )}
+              </div>
+
+              {isAdmin && showAddPatient && (
+                <form onSubmit={handleSavePatient} className="bg-white p-4 rounded-xl border border-rose-200 shadow-sm mb-4 space-y-3">
+                  <div className="flex justify-between items-center">
+                    <h3 className="font-bold text-sm text-slate-800">
+                      {editingPatientId ? 'Edit Data Pasien' : 'Tambah Pasien Baru'}
+                    </h3>
+                    <button type="button" onClick={() => setShowAddPatient(false)} className="text-slate-400 hover:text-slate-600">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">No. Rekam Medis</label>
+                      <input type="text" required placeholder="Misal: KTC-001" value={newPatient.nomor_rm} onChange={(e) => setNewPatient({...newPatient, nomor_rm: e.target.value})} className="w-full border p-2 rounded text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Nama Lengkap Anak</label>
+                      <input type="text" required placeholder="Nama Lengkap Anak" value={newPatient.nama_anak} onChange={(e) => setNewPatient({...newPatient, nama_anak: e.target.value})} className="w-full border p-2 rounded text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Jenis Kelamin</label>
+                      <select value={newPatient.jenis_kelamin} onChange={(e) => setNewPatient({...newPatient, jenis_kelamin: e.target.value})} className="w-full border p-2 rounded text-sm bg-white">
+                        <option value="Laki-laki">Laki-laki</option>
+                        <option value="Perempuan">Perempuan</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Tanggal Lahir</label>
+                      <input type="date" required value={newPatient.tanggal_lahir} onChange={(e) => setNewPatient({...newPatient, tanggal_lahir: e.target.value})} className="w-full border p-2 rounded text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Nama Orang Tua / Wali</label>
+                      <input type="text" required placeholder="Nama Orang Tua / Wali" value={newPatient.nama_orang_tua} onChange={(e) => setNewPatient({...newPatient, nama_orang_tua: e.target.value})} className="w-full border p-2 rounded text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Nomor WA Aktif</label>
+                      <input type="tel" required placeholder="Contoh: 08123456789" value={newPatient.kontak_wa} onChange={(e) => setNewPatient({...newPatient, kontak_wa: e.target.value})} className="w-full border p-2 rounded text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Kontak Darurat</label>
+                      <input type="text" placeholder="Nama & No. HP Darurat" value={newPatient.kontak_darurat} onChange={(e) => setNewPatient({...newPatient, kontak_darurat: e.target.value})} className="w-full border p-2 rounded text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Alamat Domisili</label>
+                      <input type="text" placeholder="Alamat lengkap" value={newPatient.alamat} onChange={(e) => setNewPatient({...newPatient, alamat: e.target.value})} className="w-full border p-2 rounded text-sm" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-rose-600 mb-1">Riwayat Alergi / Kondisi Medis Khusus</label>
+                    <input type="text" placeholder="Kosongkan jika tidak ada" value={newPatient.alergi_medis} onChange={(e) => setNewPatient({...newPatient, alergi_medis: e.target.value})} className="border border-rose-200 bg-rose-50/40 p-2 rounded text-sm w-full" />
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="submit" className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                      {editingPatientId ? 'Simpan Perubahan' : 'Simpan Pasien'}
+                    </button>
+                    <button type="button" onClick={() => setShowAddPatient(false)} className="bg-slate-100 text-slate-600 px-4 py-2 rounded-lg text-sm">
+                      Batal
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-2">
+                {filteredPatients.length === 0 && (
+                  <p className="text-sm text-slate-500 text-center py-6 bg-white rounded-xl border">
+                    {searchPatient ? 'Pasien tidak ditemukan.' : 'Belum ada data pasien.'}
+                  </p>
+                )}
+                {filteredPatients.map((p) => (
+                  <div
+                    key={p.id}
+                    onClick={() => handleOpenPatientRME(p)}
+                    className="bg-white p-4 rounded-xl border hover:border-rose-400 cursor-pointer flex justify-between items-center transition"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono text-rose-600 font-bold">{p.nomor_rm}</span>
+                        {p.alergi_medis && (
+                          <span className="text-[10px] bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full font-semibold">
+                            Perhatian Medis
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="font-bold text-slate-800">{p.nama_anak}</h4>
+                      <p className="text-xs text-slate-500">
+                        Lahir: {p.tanggal_lahir || '-'} • Ortu: {p.nama_orang_tua} • {p.kontak_wa}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {isAdmin && (
+                        <>
+                          <button
+                            onClick={(e) => handleEditPatientClick(p, e)}
+                            title="Edit Pasien"
+                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={(e) => handleDeletePatient(p.id, p.nama_anak, e)}
+                            title="Hapus Pasien"
+                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                      <span className="text-xs text-rose-600 font-medium ml-1">RME →</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'patients' && selectedPatient && (
+            <div>
+              <div className="hidden print:block border-b-2 border-rose-600 pb-3 mb-4">
+                <h1 className="text-xl font-bold text-slate-900">KREASI CENTER</h1>
+                <p className="text-xs text-slate-600">Resume Rekam Medis Elektronik Pasien</p>
+              </div>
+
+              <div className="flex justify-between items-center mb-4 print:hidden">
+                <button onClick={() => setSelectedPatient(null)} className="text-sm text-rose-600 flex items-center gap-1 hover:underline">
+                  <ArrowLeft className="w-4 h-4" /> Kembali ke Daftar Pasien
+                </button>
+                <button
+                  onClick={() => window.print()}
+                  className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium px-3 py-2 rounded-lg flex items-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" /> Cetak Resume PDF
+                </button>
+              </div>
+
+              {selectedPatient.alergi_medis && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl mb-4 flex items-start gap-2.5 text-xs">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">Perhatian Medis / Alergi:</span>
+                    <span>{selectedPatient.alergi_medis}</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="bg-white p-4 rounded-xl border mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono text-rose-600 font-bold">{selectedPatient.nomor_rm}</span>
+                    <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded">{selectedPatient.jenis_kelamin || '-'}</span>
+                  </div>
+                  <h2 className="text-lg font-bold text-slate-800">{selectedPatient.nama_anak}</h2>
+                  <p className="text-xs text-slate-500">
+                    Tanggal Lahir: {selectedPatient.tanggal_lahir || '-'} • Ortu: {selectedPatient.nama_orang_tua} ({selectedPatient.kontak_wa})
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Alamat: {selectedPatient.alamat || '-'} • Darurat: {selectedPatient.kontak_darurat || '-'}
+                  </p>
+                </div>
+                {selectedPatient.kontak_wa && (
+                  <a
+                    href={formatWA(selectedPatient.kontak_wa)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-medium px-3 py-2 rounded-lg shrink-0 self-start sm:self-center print:hidden"
+                  >
+                    <MessageCircle className="w-4 h-4" /> Hubungi WA Ortu
+                  </a>
+                )}
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border mb-6">
+                <div className="flex justify-between items-center mb-2">
+                  <h3 className="font-bold text-sm text-slate-800 flex items-center gap-1.5">
+                    <ClipboardList className="w-4 h-4 text-rose-500" /> Asesmen Awal & Informed Consent
+                  </h3>
+                  {isClinical && (
+                    <button
+                      onClick={() => setShowAsesmenForm(!showAsesmenForm)}
+                      className="text-xs text-rose-600 font-medium hover:underline print:hidden"
+                    >
+                      {showAsesmenForm ? 'Tutup' : 'Lengkapi / Edit'}
+                    </button>
+                  )}
+                </div>
+
+                {!showAsesmenForm ? (
+                  <div className="text-xs text-slate-600 space-y-1.5">
+                    <p><b>Keluhan Utama:</b> {selectedPatient.asesmen_awal?.keluhan_utama || 'Belum diisi'}</p>
+                    <p><b>Riwayat Tumbuh Kembang:</b> {selectedPatient.asesmen_awal?.riwayat_tumbuh_kembang || 'Belum diisi'}</p>
+                    <p><b>Diagnosa / Fokus Awal:</b> {selectedPatient.asesmen_awal?.diagnosa_awal || 'Belum diisi'}</p>
+                    <p className="flex items-center gap-1 pt-1">
+                      <ShieldCheck className={`w-4 h-4 ${selectedPatient.asesmen_awal?.informed_consent ? 'text-green-600' : 'text-amber-500'}`} />
+                      <b>Informed Consent:</b>{' '}
+                      {selectedPatient.asesmen_awal?.informed_consent
+                        ? `Disetujui oleh ${selectedPatient.asesmen_awal.nama_penyetuju || 'Orang Tua'}`
+                        : 'Belum dikonfirmasi'}
+                    </p>
+                    {selectedPatient.asesmen_awal?.updated_by && (
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1 pt-0.5">
+                        <History className="w-3 h-3 text-amber-600" /> Terakhir diubah oleh <b>{selectedPatient.asesmen_awal.updated_by}</b> ({formatTanggal(selectedPatient.asesmen_awal.updated_at)})
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <form onSubmit={handleSaveAsesmen} className="space-y-3 mt-3 border-t pt-3">
+                    <textarea rows="2" placeholder="Keluhan utama saat pertama datang..." value={asesmen.keluhan_utama} onChange={(e) => setAsesmen({...asesmen, keluhan_utama: e.target.value})} className="w-full border p-2 rounded text-xs" />
+                    <textarea rows="2" placeholder="Riwayat tumbuh kembang / kehamilan / kelahiran..." value={asesmen.riwayat_tumbuh_kembang} onChange={(e) => setAsesmen({...asesmen, riwayat_tumbuh_kembang: e.target.value})} className="w-full border p-2 rounded text-xs" />
+                    <input type="text" placeholder="Diagnosa / Fokus Program Awal" value={asesmen.diagnosa_awal} onChange={(e) => setAsesmen({...asesmen, diagnosa_awal: e.target.value})} className="w-full border p-2 rounded text-xs" />
+                    <div className="bg-slate-50 p-3 rounded-lg border space-y-2">
+                      <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" checked={asesmen.informed_consent} onChange={(e) => setAsesmen({...asesmen, informed_consent: e.target.checked})} className="rounded text-rose-500" />
+                        Orang tua/wali telah menyetujui Informed Consent tindakan terapi & asesmen
+                      </label>
+                      <input type="text" placeholder="Nama Penyetuju (Orang Tua / Wali)" value={asesmen.nama_penyetuju} onChange={(e) => setAsesmen({...asesmen, nama_penyetuju: e.target.value})} className="w-full border p-2 rounded text-xs bg-white" />
+                    </div>
+                    <button type="submit" className="bg-rose-500 text-white px-4 py-2 rounded-lg text-xs font-medium">
+                      Simpan Asesmen & Consent
+                    </button>
+                  </form>
+                )}
+              </div>
+
+              {/* Upload & Daftar File Evaluasi Anak (Terapis) */}
+              <div className="bg-white p-4 rounded-xl border border-slate-200 mb-6 print:hidden">
+                <div className="flex justify-between items-center mb-1">
+                  <h3 className="font-bold text-sm text-slate-800 flex items-center gap-1.5">
+                    <Upload className="w-4 h-4 text-rose-500" /> File Laporan Evaluasi Anak
+                  </h3>
+                  {editingEvalId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingEvalId(null);
+                        setEvalForm({
+                          judul: '',
+                          tanggal_evaluasi: todayStr,
+                          catatan_terapis: '',
+                          file_name: '',
+                          file_type: '',
+                          file_data: ''
+                        });
+                      }}
+                      className="text-xs text-slate-500 hover:text-slate-700"
+                    >
+                      Batal Edit
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 mb-3">
+                  Unggah file evaluasi (PDF atau gambar) agar dapat dilihat orang tua di Portal Orang Tua.
+                </p>
+
+                {isClinical && (
+                  <form onSubmit={handleSaveEvaluation} className="space-y-3 bg-slate-50 p-3.5 rounded-xl border mb-4">
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-1">Judul Evaluasi</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Misal: Evaluasi Triwulan 1 Terapi Wicara"
+                          value={evalForm.judul}
+                          onChange={(e) => setEvalForm({ ...evalForm, judul: e.target.value })}
+                          className="w-full border p-2 rounded-lg text-xs bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-1">Tanggal Evaluasi</label>
+                        <input
+                          type="date"
+                          required
+                          value={evalForm.tanggal_evaluasi}
+                          onChange={(e) => setEvalForm({ ...evalForm, tanggal_evaluasi: e.target.value })}
+                          className="w-full border p-2 rounded-lg text-xs bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Pilih File (PDF / Gambar, maks 900 KB) {editingEvalId ? '(Kosongkan jika tetap memakai file lama)' : ''}
+                      </label>
+                      <input
+                        type="file"
+                        accept=".pdf,image/*"
+                        required={!editingEvalId}
+                        onChange={handleEvalFileChange}
+                        className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-rose-50 file:text-rose-600 hover:file:bg-rose-100"
+                      />
+                      {evalForm.file_name && (
+                        <p className="text-[11px] text-slate-600 mt-1">File aktif: <b>{evalForm.file_name}</b></p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Catatan Singkat Terapis (Opsional)</label>
+                      <input
+                        type="text"
+                        placeholder="Ringkasan hasil evaluasi..."
+                        value={evalForm.catatan_terapis}
+                        onChange={(e) => setEvalForm({ ...evalForm, catatan_terapis: e.target.value })}
+                        className="w-full border p-2 rounded-lg text-xs bg-white"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={evalUploading}
+                      className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-xs font-medium disabled:opacity-50"
+                    >
+                      {evalUploading ? 'Menyimpan...' : editingEvalId ? 'Simpan Perubahan Evaluasi' : 'Unggah File Evaluasi'}
+                    </button>
+                  </form>
+                )}
+
+                {evaluations.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-2">Belum ada file evaluasi yang diunggah.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {evaluations.map((ev) => (
+                      <div key={ev.id} className="p-3 rounded-xl border border-slate-200 flex justify-between items-start gap-2 text-xs">
+                        <div>
+                          <p className="font-bold text-slate-800">{ev.judul}</p>
+                          <p className="text-slate-500">
+                            {formatTanggalIndo(ev.tanggal_evaluasi)} • {ev.file_name || 'Dokumen'} • Diunggah oleh: <b>{ev.uploaded_by || '-'}</b>
+                          </p>
+                          {ev.edited_by && (
+                            <p className="text-[11px] text-amber-600 flex items-center gap-1 mt-0.5">
+                              <History className="w-3 h-3" /> Diubah oleh <b>{ev.edited_by}</b> ({formatTanggal(ev.edited_at)})
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <a
+                            href={ev.file_data}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs text-rose-600 hover:underline font-medium px-2 py-1"
+                          >
+                            Buka
+                          </a>
+                          {isClinical && (
+                            <button
+                              type="button"
+                              onClick={() => handleEditEvalClick(ev)}
+                              title="Edit File Evaluasi"
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {(isClinical || isAdmin) && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteEvaluation(ev.id, ev.judul)}
+                              title="Hapus File Evaluasi"
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {isClinical ? (
+                <form onSubmit={handleSaveReport} className="bg-white p-4 rounded-xl border border-slate-200 mb-6 space-y-3 print:hidden">
+                  <div className="flex justify-between items-center">
+                    <h3 className="font-bold text-sm text-slate-800">
+                      {editingReportId ? 'Revisi Laporan Terapi Harian' : 'Input Laporan Terapi Harian'}
+                    </h3>
+                    {editingReportId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingReportId(null);
+                          setReportForm({
+                            patient_id: selectedPatient.id,
+                            tanggal_terapi: todayStr,
+                            jenis_layanan: 'Terapi Wicara',
+                            laporan_terapi: ''
+                          });
+                        }}
+                        className="text-xs text-slate-500 hover:text-slate-700"
+                      >
+                        Batal Revisi
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Nama Anak</label>
+                      <select
+                        required
+                        value={reportForm.patient_id}
+                        onChange={(e) => {
+                          const p = patients.find((item) => item.id === e.target.value);
+                          if (p) handleOpenPatientRME(p);
+                        }}
+                        className="w-full border p-2 rounded text-sm bg-white"
+                      >
+                        {patients.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.nama_anak} ({p.nomor_rm})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Tanggal Terapi</label>
+                      <input
+                        type="date"
+                        required
+                        value={reportForm.tanggal_terapi}
+                        onChange={(e) => setReportForm({...reportForm, tanggal_terapi: e.target.value})}
+                        className="w-full border p-2 rounded text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">Jenis Layanan</label>
+                      <select
+                        value={reportForm.jenis_layanan}
+                        onChange={(e) => setReportForm({...reportForm, jenis_layanan: e.target.value})}
+                        className="w-full border p-2 rounded text-sm bg-white"
+                      >
+                        {DAFTAR_LAYANAN.map((lay) => (
+                          <option key={lay} value={lay}>{lay}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">Laporan Terapi (Deskripsi Lengkap)</label>
+                    <textarea
+                      required
+                      rows="5"
+                      placeholder="Tuliskan deskripsi lengkap kegiatan sesi, respon anak, perkembangan, dan catatan untuk orang tua / sesi berikutnya..."
+                      value={reportForm.laporan_terapi}
+                      onChange={(e) => setReportForm({...reportForm, laporan_terapi: e.target.value})}
+                      className="w-full border p-2.5 rounded text-sm"
+                    />
+                  </div>
+
+                  <button type="submit" className="bg-rose-500 hover:bg-rose-600 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                    {editingReportId ? 'Simpan Revisi Laporan' : 'Simpan Laporan Terapi'}
+                  </button>
+                </form>
+              ) : (
+                <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl mb-6 text-xs print:hidden">
+                  Mode Admin: Anda hanya dapat melihat ringkasan identitas. Input & revisi laporan terapi hanya dapat dilakukan oleh Psikolog/Terapis.
+                </div>
+              )}
+
+              <div className="bg-white p-4 rounded-xl border">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3 mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-800">
+                      Riwayat Laporan Terapi: {selectedPatient.nama_anak}
+                    </h3>
+                    <p className="text-xs text-slate-500">Pilih tanggal terapi untuk melihat laporan</p>
+                  </div>
+
+                  {records.length > 0 && (
+                    <div className="flex items-center gap-2 print:hidden">
+                      <input
+                        type="date"
+                        value={selectedDateFilter}
+                        onChange={(e) => setSelectedDateFilter(e.target.value)}
+                        className="border border-rose-200 bg-rose-50/40 text-slate-800 font-medium text-xs rounded-lg px-2.5 py-1.5 focus:outline-none"
+                      />
+                      {selectedDateFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDateFilter('')}
+                          className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg font-medium"
+                        >
+                          Semua
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {records.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">Belum ada laporan terapi untuk anak ini.</p>
+                ) : filteredRecordsByDate.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">Tidak ada laporan pada tanggal tersebut.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {filteredRecordsByDate.map((r) => {
+                      const isVoid = r.status === 'dibatalkan';
+                      return (
+                        <div key={r.id} className={`p-4 rounded-xl border text-xs space-y-2 ${isVoid ? 'bg-slate-100 opacity-70 border-slate-300' : 'bg-amber-50/20 border-slate-200'}`}>
+                          <div className="flex justify-between items-start border-b pb-2">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className={`font-bold text-sm ${isVoid ? 'line-through text-slate-500' : 'text-rose-600'}`}>
+                                  {r.jenis_layanan}
+                                </span>
+                                {isVoid && <span className="bg-rose-100 text-rose-700 px-2 py-0.5 rounded text-[10px] font-bold">DIBATALKAN</span>}
+                              </div>
+                              <span className="text-slate-500 flex items-center gap-1 mt-0.5">
+                                <Calendar className="w-3 h-3" /> Tanggal Terapi: <b>{formatTanggalIndo(r.tanggal_terapi)}</b> • Oleh: {r.nama_staff}
+                              </span>
+                              {r.edited_by && (
+                                <span className="text-amber-600 flex items-center gap-1 mt-0.5 text-[11px]">
+                                  <History className="w-3 h-3" /> Direvisi oleh {r.edited_by} ({formatTanggal(r.edited_at)})
+                                </span>
+                              )}
+                              {isVoid && (
+                                <span className="text-rose-600 block mt-0.5 text-[11px]">
+                                  Dibatalkan oleh {r.void_by}: "{r.void_reason}"
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex gap-1 print:hidden">
+                              {isClinical && !isVoid && (
+                                <>
+                                  <button
+                                    onClick={() => handleEditReportClick(r)}
+                                    title="Revisi Laporan"
+                                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleVoidReport(r.id)}
+                                    title="Batalkan Laporan (Void)"
+                                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                              {isAdmin && (
+                                <button
+                                  onClick={() => handleDeleteRecordPermanent(r.id)}
+                                  title="Hapus Permanen (Khusus Admin / Data Uji Coba)"
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-slate-700 whitespace-pre-line leading-relaxed text-xs sm:text-sm">
+                            {r.laporan_terapi}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
-
-        <div class="space-y-3">
-          <h3 class="text-base font-bold text-slate-900">Daftar Rapor Anak (Klik Nama untuk Melihat)</h3>
-          <div id="teacher-rapor-list" class="space-y-2.5"></div>
-        </div>
-      </section>
-
-      <section id="student-dashboard" class="hidden space-y-5">
-        <div class="flex flex-col items-center gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row">
-          <div class="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-teal-500 bg-teal-50">
-            <img id="student-profile-photo" src="" alt="Foto Anak" class="hidden h-full w-full object-cover" />
-            <span id="student-profile-fallback" class="text-2xl font-bold text-teal-700"></span>
-          </div>
-          <div class="text-center sm:text-left">
-            <p class="text-xs font-semibold uppercase tracking-wider text-teal-600">
-              Dashboard Orang Tua / Murid
-            </p>
-            <h2 class="mt-1 text-xl font-bold text-slate-900">
-              <span id="student-header-name"></span>
-            </h2>
-            <p class="mt-1 text-xs text-slate-500">
-              Rapor Digital Perkembangan Anak — Semester 1
-            </p>
-          </div>
-        </div>
-
-        <div id="student-rapor-list" class="space-y-3"></div>
-      </section>
-    </main>
-  </div>
-
-  <div id="preview-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-slate-900/60 p-4">
-    <div class="w-full max-w-3xl rounded-2xl bg-white p-5 shadow-xl">
-      <div class="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
-        <h3 id="preview-title" class="truncate text-sm font-bold text-slate-900 sm:text-base"></h3>
-        <button
-          id="close-modal-btn"
-          type="button"
-          class="rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Tutup
-        </button>
       </div>
-      <div id="preview-body"></div>
+    );
+  }
+
+  // ================= TAMPILAN LANDING PAGE PUBLIK =================
+  return (
+    <div className="min-h-screen bg-white text-slate-800 font-sans">
+      {/* Navbar Bersih & Ramah Anak */}
+      <nav className="bg-white/95 backdrop-blur shadow-sm sticky top-0 z-50 border-b border-rose-100">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
+          <div className="flex items-center gap-2.5">
+            <img src="/logo-ktc.png" alt="Logo Kreasi Center" className="w-9 h-9 object-contain" />
+            <div>
+              <h1 className="font-bold text-base sm:text-lg text-slate-800 leading-tight">
+                Kreasi <span className="text-rose-600">Center</span>
+              </h1>
+              <p className="text-[11px] text-slate-500">Psikolog Klinis & Terapi Tumbuh Kembang</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setView('parent')}
+              className="text-rose-600 hover:bg-rose-50 text-xs font-medium px-2.5 sm:px-3 py-2 rounded-lg border border-rose-200 flex items-center gap-1 transition"
+            >
+              <UserCheck className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Portal</span> Orang Tua
+            </button>
+            <button
+              onClick={() => setView('login')}
+              className="text-slate-600 hover:bg-slate-100 text-xs font-medium px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 flex items-center gap-1 transition"
+            >
+              <Lock className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Portal</span> Staf
+            </button>
+            <a href="#reservasi" className="hidden md:inline-block bg-rose-500 hover:bg-rose-600 text-white text-xs md:text-sm font-medium px-4 py-2 rounded-lg transition shadow-sm">
+              Daftar Asesmen
+            </a>
+          </div>
+        </div>
+      </nav>
+
+      {/* Hero Section Cerah & Hangat */}
+      <header className="bg-gradient-to-br from-rose-50 via-amber-50/50 to-white py-14 md:py-20 px-4 border-b border-rose-100">
+        <div className="max-w-4xl mx-auto text-center">
+          <img src="/logo-ktc.png" alt="Logo Kreasi Center" className="w-20 h-20 object-contain mx-auto mb-5" />
+          <span className="inline-block bg-amber-100 text-amber-800 text-xs font-semibold px-3.5 py-1 rounded-full mb-4">
+            Layanan Profesional, Hangat & Ramah Anak
+          </span>
+          <h2 className="text-3xl md:text-5xl font-bold mb-4 leading-tight text-slate-900">
+            Dampingi Tumbuh Kembang & <span className="text-rose-600">Kesehatan Mental Keluarga</span>
+          </h2>
+          <p className="text-slate-600 text-base md:text-lg mb-8 max-w-2xl mx-auto leading-relaxed">
+            Pusat layanan Psikolog Klinis dan Terapi Tumbuh Kembang Anak terpadu dengan pendekatan berbasis bukti dan penuh empati.
+          </p>
+          <div className="flex flex-col sm:flex-row justify-center gap-3">
+            <a href="#reservasi" className="inline-flex items-center justify-center gap-2 bg-rose-500 hover:bg-rose-600 text-white font-semibold px-6 py-3 rounded-xl shadow-sm transition">
+              <CalendarCheck className="w-5 h-5" />
+              Jadwalkan Konsultasi Sekarang
+            </a>
+            <a href="https://wa.me/6287712698952" target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 bg-white hover:bg-amber-50 text-slate-800 border border-amber-300 font-semibold px-6 py-3 rounded-xl shadow-sm transition">
+              <MessageCircle className="w-5 h-5 text-green-600" />
+              Tanya Admin via WhatsApp
+            </a>
+          </div>
+        </div>
+      </header>
+
+      {/* Banner Promo & Asesmen (Di Atas Layanan Utama) */}
+      <section className="max-w-6xl mx-auto px-4 pt-12">
+        <div className="bg-gradient-to-r from-rose-500 via-rose-600 to-amber-500 text-white rounded-2xl p-6 md:p-8 shadow-md">
+          <div className="flex items-center gap-2 text-amber-100 text-xs font-bold uppercase tracking-wider mb-2">
+            <Sparkles className="w-4 h-4" /> Promo Spesial & Asesmen Kreasi Center
+          </div>
+          <h3 className="text-xl md:text-2xl font-bold mb-4">
+            Penawaran Terbatas untuk Pendampingan Tumbuh Kembang Ananda
+          </h3>
+
+          <div className="grid md:grid-cols-3 gap-4 text-slate-800">
+            <div className="bg-white/95 p-4 rounded-xl shadow-sm">
+              <span className="inline-block bg-rose-100 text-rose-700 text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-2">
+                Paket Hemat
+              </span>
+              <h4 className="font-bold text-sm text-slate-900 mb-1">
+                Promo Bayar 8x di Awal Diskon 50% (1x Sesi)
+              </h4>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Lebih hemat dengan pembayaran paket 8 pertemuan di awal dan dapatkan potongan 50% untuk 1x sesi terapi.
+              </p>
+            </div>
+
+            <div className="bg-white/95 p-4 rounded-xl shadow-sm">
+              <span className="inline-block bg-amber-100 text-amber-800 text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-2">
+                Gratis Trial
+              </span>
+              <h4 className="font-bold text-sm text-slate-900 mb-1">
+                Trial Class Earth Therapy Gratis
+              </h4>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Kenalkan ananda pada terapi berbasis alam dan eksplorasi lingkungan secara gratis sebelum memulai program rutin.
+              </p>
+            </div>
+
+            <div className="bg-white/95 p-4 rounded-xl shadow-sm">
+              <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-600 text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-2">
+                <Award className="w-3.5 h-3.5" /> Head Program
+              </span>
+              <h4 className="font-bold text-sm text-slate-900 mb-1">
+                Asesmen Langsung oleh Head Program
+              </h4>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Ditangani langsung oleh <b>Chusnul Justanti, S.Tr.Kes., Ftr., M.Kes., AIFO.</b> (Head Program Kreasi Center).
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Layanan Dinamis */}
+      <section className="max-w-6xl mx-auto px-4 py-14">
+        <div className="text-center mb-10">
+          <h3 className="text-2xl font-bold text-slate-900">Layanan Utama Kreasi Center</h3>
+          <p className="text-sm text-slate-500 mt-1">Program terapi dan asesmen menyeluruh sesuai kebutuhan tumbuh kembang anak</p>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {displayServices.map((item, idx) => (
+            <div key={item.id || idx} className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 hover:border-rose-300 hover:shadow-md transition flex flex-col">
+              {item.foto ? (
+                <img src={item.foto} alt={item.nama} className="w-full h-36 object-cover rounded-xl mb-3 border" />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-rose-500 text-white font-bold text-sm flex items-center justify-center mb-3">
+                  {idx + 1}
+                </div>
+              )}
+              <h4 className="font-bold text-base text-slate-900 mb-1.5">{item.nama}</h4>
+              <p className="text-xs text-slate-600 leading-relaxed">{item.deskripsi}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Alur Pendaftaran */}
+      <section className="bg-amber-50/50 py-14 px-4 border-y border-amber-100">
+        <div className="max-w-5xl mx-auto">
+          <div className="text-center mb-10">
+            <h3 className="text-2xl font-bold text-slate-900">Alur Pendaftaran Mudah</h3>
+            <p className="text-xs text-slate-500 mt-1">4 langkah praktis untuk memulai pendampingan di Kreasi Center</p>
+          </div>
+          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              { step: '1', title: 'Isi Formulir', desc: 'Lengkapi formulir pendaftaran awal di halaman ini.' },
+              { step: '2', title: 'Konfirmasi Admin', desc: 'Admin kami menghubungi Anda via WhatsApp untuk penjadwalan.' },
+              { step: '3', title: 'Sesi Asesmen Awal', desc: 'Observasi dan wawancara bersama Psikolog Klinis / Terapis.' },
+              { step: '4', title: 'Program Terapi', desc: 'Anak memulai sesi terapi terarah & orang tua mendapat laporan rutin.' }
+            ].map((item) => (
+              <div key={item.step} className="bg-white p-5 rounded-2xl border border-amber-200/70 shadow-sm">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-rose-500 text-white font-bold text-sm mb-3">
+                  {item.step}
+                </span>
+                <h4 className="font-bold text-sm text-slate-900 mb-1">{item.title}</h4>
+                <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Profil Tim Profesional Kreasi Center */}
+      <section className="max-w-5xl mx-auto px-4 py-14">
+        <div className="text-center mb-10">
+          <h3 className="text-2xl font-bold text-slate-900">Tim Profesional Kreasi Center</h3>
+          <p className="text-sm text-slate-500 mt-1">Didampingi tenaga ahli berpengalaman di bidang psikologi dan tumbuh kembang</p>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-6">
+          {displayTeam.map((t, idx) => (
+            <div key={t.id || idx} className="bg-white p-6 rounded-2xl border border-slate-200 text-center shadow-sm">
+              {t.foto ? (
+                <img src={t.foto} alt={t.nama} className="w-20 h-20 rounded-full object-cover mx-auto mb-3 border-2 border-rose-200" />
+              ) : (
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 ${idx % 2 === 0 ? 'bg-rose-50 text-rose-500' : 'bg-amber-50 text-amber-500'}`}>
+                  {idx % 2 === 0 ? <Brain className="w-6 h-6" /> : <Baby className="w-6 h-6" />}
+                </div>
+              )}
+              <h4 className="font-bold text-base text-slate-900">{t.nama}</h4>
+              <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">{t.profesi}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Testimoni & FAQ */}
+      <section className="bg-slate-50 py-14 px-4 border-y border-slate-200">
+        <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-10">
+          <div>
+            <h3 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <Star className="w-5 h-5 text-amber-500" /> Kata Orang Tua
+            </h3>
+            <div className="space-y-4">
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm text-xs space-y-2">
+                <p className="text-slate-600 italic leading-relaxed">"Setelah 3 bulan terapi wicara dan sensori integrasi di Kreasi Center, kosakata anak saya bertambah pesat dan lebih fokus saat diajak komunikasi."</p>
+                <p className="font-bold text-rose-600">— Bunda R. (Orang Tua Klien, 4 tahun)</p>
+              </div>
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm text-xs space-y-2">
+                <p className="text-slate-600 italic leading-relaxed">"Terapisnya sangat sabar dan komunikatif. Laporan perkembangan anak selalu jelas sehingga kami tahu apa yang harus dilatih di rumah."</p>
+                <p className="font-bold text-rose-600">— Ayah D. (Orang Tua Klien, 6 tahun)</p>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <HelpCircle className="w-5 h-5 text-rose-500" /> Pertanyaan Umum (FAQ)
+            </h3>
+            <div className="space-y-3 text-xs">
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <h4 className="font-bold text-slate-900 mb-1">Berapa rentang usia anak yang dilayani?</h4>
+                <p className="text-slate-600">Kami melayani mulai dari usia dini (balita/toddler), usia sekolah, remaja, hingga konseling dewasa.</p>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <h4 className="font-bold text-slate-900 mb-1">Apakah harus asesmen dulu sebelum terapi?</h4>
+                <p className="text-slate-600">Ya, asesmen awal disarankan agar tim kami dapat menyusun program terapi yang paling tepat sesuai kebutuhan anak.</p>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <h4 className="font-bold text-slate-900 mb-1">Bagaimana cara melihat laporan perkembangan anak?</h4>
+                <p className="text-slate-600">Orang tua dapat mengakses riwayat laporan terapi kapan saja melalui menu <b>Portal Orang Tua</b> menggunakan No. RM dan Tanggal Lahir anak.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Formulir Pendaftaran */}
+      <section id="reservasi" className="max-w-2xl mx-auto px-4 py-14">
+        <div className="bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-slate-200">
+          <h3 className="text-2xl font-bold mb-2 text-slate-900">Formulir Pendaftaran Awal</h3>
+          <p className="text-sm text-slate-500 mb-6">Isi data di bawah ini untuk menjadwalkan sesi asesmen atau konsultasi.</p>
+
+          {sukses && (
+            <div className="mb-6 p-4 bg-green-50 border border-green-200 text-green-800 rounded-xl flex items-center gap-3 text-sm">
+              <CheckCircle2 className="w-5 h-5 text-green-600 shrink-0" />
+              <span>Pendaftaran berhasil dikirim! Tim admin kami akan segera menghubungi Anda via WhatsApp.</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmitBooking} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">Nama Orang Tua / Wali</label>
+              <input type="text" required value={form.nama_orang_tua} onChange={(e) => setForm({...form, nama_orang_tua: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500" placeholder="Contoh: Ibu Sarah" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Nomor WhatsApp Aktif</label>
+              <input type="tel" required value={form.nomor_wa} onChange={(e) => setForm({...form, nomor_wa: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500" placeholder="Contoh: 081234567890" />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Nama Anak / Klien</label>
+                <input type="text" required value={form.nama_anak} onChange={(e) => setForm({...form, nama_anak: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Usia</label>
+                <input type="text" required value={form.usia_anak} onChange={(e) => setForm({...form, usia_anak: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500" placeholder="Contoh: 4 tahun" />
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Layanan yang Dibutuhkan</label>
+              <select value={form.layanan_dipilih} onChange={(e) => setForm({...form, layanan_dipilih: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500">
+                {DAFTAR_LAYANAN.map((lay) => (
+                  <option key={lay} value={lay}>{lay}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Keluhan / Catatan Singkat</label>
+              <textarea rows="3" required value={form.keluhan_awal} onChange={(e) => setForm({...form, keluhan_awal: e.target.value})} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-rose-500" placeholder="Ceritakan singkat kondisi atau tujuan konsultasi..."></textarea>
+            </div>
+            <button type="submit" disabled={loading} className="w-full bg-rose-500 hover:bg-rose-600 text-white font-semibold py-2.5 rounded-xl transition disabled:opacity-50">
+              {loading ? 'Mengirim...' : 'Kirim Pendaftaran'}
+            </button>
+          </form>
+        </div>
+      </section>
+
+      {/* Footer & Kontak */}
+      <footer className="bg-slate-900 text-slate-300 py-10 px-4">
+        <div className="max-w-6xl mx-auto grid sm:grid-cols-3 gap-8 text-xs">
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <img src="/logo-ktc.png" alt="Logo Kreasi Center" className="w-8 h-8 object-contain" />
+              <span className="font-bold text-base text-white">Kreasi <span className="text-amber-400">Center</span></span>
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              Pusat Psikologi Klinis & Terapi Tumbuh Kembang Anak terpadu. Mendampingi dengan hati dan pendekatan profesional.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <h4 className="font-bold text-amber-400 text-sm mb-2">Kontak & Media Sosial</h4>
+            <p className="flex items-center gap-2">
+              <Phone className="w-4 h-4 text-rose-400 shrink-0" />
+              <a
+                href="https://wa.me/6287712698952"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-white underline decoration-slate-600 hover:decoration-white transition"
+              >
+                WA Admin: 0877-1269-8952
+              </a>
+            </p>
+            <p className="flex items-center gap-2">
+              <AtSign className="w-4 h-4 text-rose-400 shrink-0" />
+              <a
+                href="https://instagram.com/kreasi_center"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-white underline decoration-slate-600 hover:decoration-white transition"
+              >
+                @kreasi_center
+              </a>
+            </p>
+          </div>
+          <div className="space-y-2">
+            <h4 className="font-bold text-amber-400 text-sm mb-2">Jam Operasional & Lokasi</h4>
+            <p className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-rose-400 shrink-0" /> Senin – Sabtu: 08.00 – 17.00 WIB
+            </p>
+            <p className="flex items-start gap-2">
+              <MapPin className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <a
+                href="https://maps.app.goo.gl/L9eMyB8aNjbJxHyZ7"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-white underline decoration-slate-600 hover:decoration-white transition"
+              >
+                Bogor, Jawa Barat (Lihat di Google Maps)
+              </a>
+            </p>
+          </div>
+        </div>
+        <div className="text-center text-slate-500 text-xs mt-8 pt-6 border-t border-slate-800">
+          © 2026 Kreasi Center. Seluruh hak cipta dilindungi.
+        </div>
+      </footer>
+
+      {/* Tombol WA Mengambang */}
+      <a
+        href="https://wa.me/6287712698952"
+        target="_blank"
+        rel="noreferrer"
+        title="Chat Admin via WhatsApp"
+        className="fixed bottom-5 right-5 z-50 bg-green-600 hover:bg-green-700 text-white p-3.5 rounded-full shadow-lg flex items-center gap-2 transition transform hover:scale-105"
+      >
+        <MessageCircle className="w-6 h-6" />
+        <span className="hidden sm:inline text-xs font-bold pr-1">Chat Admin</span>
+      </a>
     </div>
-  </div>
-</body>
-</html>
+  );
+}
